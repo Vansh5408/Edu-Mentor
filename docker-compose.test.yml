@@ -1,0 +1,17 @@
+version: '3.8'
+
+services:
+  backend-test:
+    build:
+      context: ./backend
+      dockerfile: ../docker/backend.Dockerfile
+    command: npm run test
+    environment:
+      - NODE_ENV=testing
+      - MONGODB_URI_TEST=mongodb://mongo-test:27017/edumentor-test
+    depends_on:
+      - mongo-test
+
+  mongo-test:
+    image: mongo:6.0
+    # Ephemeral testing database without volume binding
