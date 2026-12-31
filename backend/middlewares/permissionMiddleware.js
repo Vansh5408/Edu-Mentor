@@ -1,27 +1,34 @@
 const SecurityPolicy = require('../models/Security/SecurityPolicy');
 const ApiError = require('../utils/ApiError');
+const { normalizeRole } = require('./roleMiddleware');
 
 const requirePermission = (moduleName, action) => {
   return async (req, res, next) => {
     try {
-      const userRole = req.user.role; 
-      
-      
-      if (userRole === 'Admin') return next();
+      if (!req.user) {
+        return next(new ApiError(401, 'Not authorized, authentication required'));
+      }
 
-      const policy = await SecurityPolicy.findOne({ role: userRole });
-      if (!policy) {
+      const userRole = normalizeRole(req.user.role);
+      if (userRole === 'Admin' || userRole === 'SuperAdmin') {
+        return next();
+      }
+
+      const policy = await SecurityPolicy.findOne({
+        role: { $regex: new RegExp(`^${userRole}$`, 'i') }
+      });
+      if (!policy || !policy.permissions) {
         return next(new ApiError(403, 'Access denied. No security policy found for your role.'));
       }
 
       const permissions = policy.permissions[moduleName];
-      if (!permissions || !permissions.includes(action)) {
+      if (!Array.isArray(permissions) || !permissions.includes(action)) {
         return next(new ApiError(403, `Access denied. Requires '${action}' permission on '${moduleName}'.`));
       }
 
-      next();
+      return next();
     } catch (error) {
-      next(error);
+      return next(error);
     }
   };
 };

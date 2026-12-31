@@ -1,5 +1,7 @@
+const fs = require('fs');
+const path = require('path');
 const PDFDocument = require('pdfkit');
-const { cloudinary } = require('../config/cloudinaryConfig');
+const { cloudinary, isCloudinaryConfigured } = require('../config/cloudinaryConfig');
 const qrCodeService = require('./qrCodeService');
 
 const generateCertificatePDF = async (certificateData) => {
@@ -11,21 +13,32 @@ const generateCertificatePDF = async (certificateData) => {
         margin: 50
       });
 
-      
-      const uploadStream = cloudinary.uploader.upload_stream(
-        {
-          folder: 'edumentor/certificates',
-          resource_type: 'raw', 
-          format: 'pdf',
-          public_id: `cert_${certificateData.certificateNumber}`
-        },
-        (error, result) => {
-          if (error) return reject(error);
-          resolve(result.secure_url);
-        }
-      );
+      const safeCertNum = String(certificateData.certificateNumber || 'certificate').replace(/[^a-zA-Z0-9_-]/g, '_');
 
-      doc.pipe(uploadStream);
+      if (isCloudinaryConfigured) {
+        const uploadStream = cloudinary.uploader.upload_stream(
+          {
+            folder: 'edumentor/certificates',
+            resource_type: 'raw',
+            format: 'pdf',
+            public_id: `cert_${safeCertNum}`
+          },
+          (error, result) => {
+            if (error) return reject(error);
+            resolve(result.secure_url);
+          }
+        );
+        doc.pipe(uploadStream);
+      } else {
+        const certDir = path.join(__dirname, '..', 'uploads', 'certificates');
+        fs.mkdirSync(certDir, { recursive: true });
+        const fileName = `cert_${safeCertNum}.pdf`;
+        const filePath = path.join(certDir, fileName);
+        const writeStream = fs.createWriteStream(filePath);
+        writeStream.on('finish', () => resolve(`/uploads/certificates/${fileName}`));
+        writeStream.on('error', reject);
+        doc.pipe(writeStream);
+      }
 
       
       

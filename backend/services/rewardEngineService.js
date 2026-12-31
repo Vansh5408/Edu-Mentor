@@ -1,6 +1,6 @@
-const UserXP = require('../models/gamification/UserXP');
-const EngagementEvent = require('../models/gamification/EngagementEvent');
-const LearningStreak = require('../models/gamification/LearningStreak');
+const UserXP = require('../models/Gamification/UserXP');
+const EngagementEvent = require('../models/Gamification/EngagementEvent');
+const LearningStreak = require('../models/Gamification/LearningStreak');
 const achievementEngine = require('./achievementEngineService');
 
 

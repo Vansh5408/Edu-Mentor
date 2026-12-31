@@ -1,5 +1,5 @@
 const IntegrationEngine = require('../services/IntegrationEngine');
-const PluginManager = require('../services/PluginManager');
+const PluginManager = require('../services/pluginManager');
 const IntegrationUsage = require('../models/IntegrationUsage');
 const Integration = require('../models/Integration');
 

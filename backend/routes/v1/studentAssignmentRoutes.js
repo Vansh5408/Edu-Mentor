@@ -11,8 +11,8 @@ router.use(verifyToken, roleMiddleware(['Student']));
 router.get('/', asyncWrapper(assignmentController.getStudentAssignments));
 router.get('/submissions', asyncWrapper(assignmentController.getStudentSubmissions));
 router.post(
-  '/:id/submit', 
-  documentUploadMiddleware.array('files', 5), 
+  '/:id/submit',
+  documentUploadMiddleware.array('files', 5),
   asyncWrapper(assignmentController.submitAssignment)
 );
 

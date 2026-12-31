@@ -1,46 +1,54 @@
 const iamEngine = require('../services/iamEngineService');
 const auditService = require('../services/auditService');
+const { normalizeRole } = require('./roleMiddleware');
 
 const requireIAM = (requiredPermission) => {
-    return async (req, res, next) => {
-        try {
-            
-            if (!req.user) return res.status(401).json({ success: false, message: 'Not authenticated' });
-            
-            
-            const organizationId = req.tenant?._id; 
-            if (!organizationId) return res.status(403).json({ success: false, message: 'Organization scope missing' });
+  return async (req, res, next) => {
+    try {
+      if (!req.user) {
+        return res.status(401).json({ success: false, message: 'Not authenticated' });
+      }
 
-            
-            if (req.user.role === 'Admin' || req.user.role === 'Institute Owner') {
-                return next();
-            }
+      const canonicalRole = normalizeRole(req.user.role);
+      if (canonicalRole === 'Admin' || canonicalRole === 'SuperAdmin' || canonicalRole === 'Institute Owner') {
+        return next();
+      }
 
-            
-            const hasAccess = await iamEngine.checkPermission(req.user._id, organizationId, requiredPermission);
-            
-            if (hasAccess) {
-                return next();
-            }
+      const organizationId = req.tenant && req.tenant._id;
+      if (!organizationId) {
+        return res.status(403).json({ success: false, message: 'Organization scope missing' });
+      }
 
-            
-            await auditService.logEvent({
-                organizationId,
-                userId: req.user._id,
-                action: 'PERMISSION_DENIED',
-                resource: requiredPermission,
-                ipAddress: req.ip,
-                userAgent: req.headers['user-agent'],
-                status: 'Warning',
-                details: { method: req.method, path: req.path }
-            });
+      const userId = req.user._id || req.user.id;
+      const hasAccess = await iamEngine.checkPermission(userId, organizationId, requiredPermission);
 
-            return res.status(403).json({ success: false, message: `Access Denied. Requires IAM permission: ${requiredPermission}` });
-            
-        } catch (error) {
-            next(error);
-        }
-    };
+      if (hasAccess) {
+        return next();
+      }
+
+      try {
+        await auditService.logEvent({
+          organizationId,
+          userId,
+          action: 'PERMISSION_DENIED',
+          resource: requiredPermission,
+          ipAddress: req.ip,
+          userAgent: req.headers['user-agent'],
+          status: 'Warning',
+          details: { method: req.method, path: req.path }
+        });
+      } catch (_auditError) {
+        // Non-fatal audit logging failure
+      }
+
+      return res.status(403).json({
+        success: false,
+        message: `Access Denied. Requires IAM permission: ${requiredPermission}`
+      });
+    } catch (error) {
+      return next(error);
+    }
+  };
 };
 
 module.exports = requireIAM;

@@ -1,29 +1,60 @@
 import React, { useEffect } from 'react';
 import { useCMS } from '../../context/CMSContext';
+import Navbar from '../../components/home/Navbar';
+import Footer from '../../components/home/Footer';
+import SectionHeading from '../../components/home/SectionHeading';
+import FAQAccordion from '../../components/home/FAQAccordion';
+
+const DEFAULT_FAQS = [
+  {
+    _id: 'default-1',
+    question: 'Which boards and classes are supported on EduMentor?',
+    answer: 'EduMentor supports CBSE and ICSE curricula for Classes 6 through 12 across core subjects including Mathematics, Physics, Chemistry, Biology, Science, English, and Computer Science.',
+  },
+  {
+    _id: 'default-2',
+    question: 'How are randomized practice tests generated?',
+    answer: 'Select your board, class, subject, chapter, difficulty, and desired question count. Our backend returns a fresh randomized MCQ set with no duplicates and hides answers until submission.',
+  },
+  {
+    _id: 'default-3',
+    question: 'How can teachers join EduMentor?',
+    answer: 'Use the Teacher Registration page to create an educator account, then build courses, add MCQs to the question bank, and publish chapter-wise quizzes.',
+  },
+];
 
 const FAQPage = () => {
-  const { faqs, fetchFAQs, loading } = useCMS();
+  const { faqs = [], fetchFAQs, loading } = useCMS() || {};
 
   useEffect(() => {
-    fetchFAQs();
+    if (fetchFAQs) fetchFAQs();
   }, [fetchFAQs]);
 
-  if (loading) return <div className="text-center py-20">Loading FAQs...</div>;
+  const displayedFaqs = faqs.length > 0 ? faqs : DEFAULT_FAQS;
 
   return (
-    <div className="container mx-auto px-4 py-16 max-w-4xl">
-      <h1 className="text-4xl font-bold mb-12 text-center">Frequently Asked Questions</h1>
-      <div className="space-y-6">
-        {faqs.map((faq) => (
-          <div key={faq._id} className="border border-gray-200 rounded-lg p-6 bg-white shadow-sm hover:shadow-md transition">
-            <h3 className="text-xl font-semibold mb-2">{faq.question}</h3>
-            <p className="text-gray-700">{faq.answer}</p>
-          </div>
-        ))}
-        {faqs.length === 0 && (
-          <p className="text-center text-gray-500">No FAQs available at the moment.</p>
-        )}
-      </div>
+    <div className="min-h-screen flex flex-col bg-slate-50">
+      <Navbar />
+      <main className="flex-grow pt-32 pb-20">
+        <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
+          <SectionHeading
+            eyebrow="Help Center"
+            title="Frequently Asked Questions"
+            subtitle="Everything you need to know about courses, mock tests, and accounts."
+          />
+
+          {loading ? (
+            <div className="text-center py-12 text-slate-500">Loading FAQs...</div>
+          ) : (
+            <div className="mt-8">
+              {displayedFaqs.map((faq) => (
+                <FAQAccordion key={faq._id} question={faq.question} answer={faq.answer} />
+              ))}
+            </div>
+          )}
+        </div>
+      </main>
+      <Footer />
     </div>
   );
 };

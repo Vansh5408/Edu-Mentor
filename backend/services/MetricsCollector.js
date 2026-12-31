@@ -1,3 +1,4 @@
+const mongoose = require('mongoose');
 const ApplicationMetric = require('../models/ApplicationMetric');
 const PerformanceLog = require('../models/PerformanceLog');
 const logger = require('../utils/logger');
@@ -6,14 +7,35 @@ class MetricsCollector {
   constructor() {
     this.metricBuffer = [];
     this.performanceBuffer = [];
+    this.maxBufferSize = 1000;
     this.batchSize = 100;
     this.flushIntervalMs = 5000;
-    
-    
-    setInterval(() => this.flush(), this.flushIntervalMs);
+    this.timer = null;
+
+    if (process.env.NODE_ENV !== 'test') {
+      this.start();
+    }
+  }
+
+  start() {
+    if (this.timer) return;
+    this.timer = setInterval(() => this.flush(), this.flushIntervalMs);
+    if (typeof this.timer.unref === 'function') {
+      this.timer.unref();
+    }
+  }
+
+  stop() {
+    if (this.timer) {
+      clearInterval(this.timer);
+      this.timer = null;
+    }
   }
 
     logMetric(metricName, value, unit, tags = {}) {
+    if (this.metricBuffer.length >= this.maxBufferSize) {
+      this.metricBuffer.shift();
+    }
     this.metricBuffer.push({
       metricName,
       value,
@@ -28,6 +50,9 @@ class MetricsCollector {
   }
 
     logPerformance(operationName, operationType, durationMs, success = true, metadata = {}) {
+    if (this.performanceBuffer.length >= this.maxBufferSize) {
+      this.performanceBuffer.shift();
+    }
     this.performanceBuffer.push({
       operationName,
       operationType,
@@ -47,7 +72,7 @@ class MetricsCollector {
   }
 
   async flushMetrics() {
-    if (this.metricBuffer.length === 0) return;
+    if (this.metricBuffer.length === 0 || mongoose.connection.readyState !== 1) return;
     
     const batch = [...this.metricBuffer];
     this.metricBuffer = [];
@@ -60,7 +85,7 @@ class MetricsCollector {
   }
 
   async flushPerformance() {
-    if (this.performanceBuffer.length === 0) return;
+    if (this.performanceBuffer.length === 0 || mongoose.connection.readyState !== 1) return;
     
     const batch = [...this.performanceBuffer];
     this.performanceBuffer = [];

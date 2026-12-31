@@ -7,7 +7,7 @@ const webhookSchema = new mongoose.Schema({
   name: { type: String, required: true },
   targetUrl: { type: String, required: true },
   
-  secret: { type: String, required: true }, 
+  secret: { type: String, required: true, select: false }, 
   
   events: [{ type: String, required: true }], 
   

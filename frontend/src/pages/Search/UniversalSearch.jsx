@@ -1,15 +1,17 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useSearchContext } from '../../context/SearchContext';
 
 const UniversalSearch = () => {
   const { query, setQuery, results, suggestions, performSearch, fetchSuggestions, loading } = useSearchContext();
   const [searchInput, setSearchInput] = useState(query);
+  const lastQueriedRef = useRef('');
 
   useEffect(() => {
-    if (searchInput.length > 2) {
+    if (searchInput.length > 2 && lastQueriedRef.current !== searchInput) {
+      lastQueriedRef.current = searchInput;
       fetchSuggestions(searchInput);
     }
-  }, [searchInput]);
+  }, [searchInput, fetchSuggestions]);
 
   const handleSearch = (e) => {
     e.preventDefault();

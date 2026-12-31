@@ -1,33 +1,32 @@
 import React from 'react';
-import { motion } from 'framer-motion';
 import { FiTrendingUp, FiTrendingDown } from 'react-icons/fi';
 
-const StatCard = ({ title, value, icon, trend, trendLabel, colorClass = "bg-blue-50 text-blue-600" }) => {
+const StatCard = ({ title, value, icon, trend, trendLabel, colorClass = 'bg-indigo-50 text-indigo-600' }) => {
+  const hasTrend = typeof trend === 'number' && !Number.isNaN(trend);
   const isPositive = trend >= 0;
 
   return (
-    <motion.div 
-      whileHover={{ y: -2 }}
-      className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm"
-    >
-      <div className="flex justify-between items-start mb-4">
+    <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-sm hover:-translate-y-0.5 transition-all">
+      <div className="flex justify-between items-start mb-3">
         <div>
-          <p className="text-sm font-medium text-gray-500 mb-1">{title}</p>
-          <h3 className="text-2xl font-bold text-gray-900">{value}</h3>
+          <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">{title}</p>
+          <h3 className="text-2xl font-black text-slate-900">{value}</h3>
         </div>
-        <div className={`w-12 h-12 rounded-xl flex items-center justify-center text-xl ${colorClass}`}>
+        <div className={`w-11 h-11 rounded-xl flex items-center justify-center text-xl shrink-0 ${colorClass}`}>
           {icon}
         </div>
       </div>
-      
-      <div className="flex items-center gap-2">
-        <div className={`flex items-center gap-1 text-sm font-medium ${isPositive ? 'text-green-600' : 'text-red-600'}`}>
-          {isPositive ? <FiTrendingUp /> : <FiTrendingDown />}
-          <span>{Math.abs(trend)}%</span>
+
+      {hasTrend && (
+        <div className="flex items-center gap-1.5 text-xs font-semibold">
+          <span className={`inline-flex items-center gap-1 ${isPositive ? 'text-emerald-600' : 'text-rose-600'}`}>
+            {isPositive ? <FiTrendingUp /> : <FiTrendingDown />}
+            {Math.abs(trend)}%
+          </span>
+          {trendLabel && <span className="text-slate-400 font-medium">{trendLabel}</span>}
         </div>
-        <span className="text-sm text-gray-400">{trendLabel}</span>
-      </div>
-    </motion.div>
+      )}
+    </div>
   );
 };
 

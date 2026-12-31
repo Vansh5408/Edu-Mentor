@@ -2,19 +2,20 @@ const LoginAttempt = require('../models/Security/LoginAttempt');
 const SecurityPolicy = require('../models/Security/SecurityPolicy');
 const ApiError = require('../utils/ApiError');
 
+const normalizeEmail = (email) =>
+  typeof email === 'string' ? email.trim().toLowerCase() : '';
+
 const checkAccountLockout = async (req, res, next) => {
   try {
-    const { email } = req.body;
-    if (!email) return next(); 
+    const email = normalizeEmail(req.body && req.body.email);
+    if (!email) return next();
 
-    
     let maxAttempts = 5;
-    const adminPolicy = await SecurityPolicy.findOne({ role: 'Admin' });
-    if (adminPolicy && adminPolicy.maxFailedLogins) {
+    const adminPolicy = await SecurityPolicy.findOne({ role: /^admin$/i }).lean();
+    if (adminPolicy && adminPolicy.maxFailedLogins > 0) {
       maxAttempts = adminPolicy.maxFailedLogins;
     }
 
-    
     const windowStart = new Date(Date.now() - 15 * 60 * 1000);
     const failedAttempts = await LoginAttempt.countDocuments({
       email,
@@ -26,24 +27,45 @@ const checkAccountLockout = async (req, res, next) => {
       return next(new ApiError(423, 'Account temporarily locked due to too many failed login attempts. Please try again later.'));
     }
 
-    next();
+    return next();
   } catch (error) {
-    next(error);
+    return next(error);
   }
 };
 
 const recordLoginAttempt = async (email, ipAddress, deviceFingerprint, success, failureReason = null) => {
+  const normalized = normalizeEmail(email);
+  if (!normalized) return;
+
   try {
     await LoginAttempt.create({
-      email,
-      ipAddress,
-      deviceFingerprint,
-      success,
-      failureReason
+      email: normalized,
+      ipAddress: ipAddress || 'unknown',
+      deviceFingerprint: deviceFingerprint || undefined,
+      success: Boolean(success),
+      failureReason: failureReason || undefined
     });
   } catch (error) {
-    console.error('Failed to record login attempt:', error);
+    // Non-fatal: login flow should not crash if audit logging fails
+    if (process.env.NODE_ENV !== 'test') {
+      console.error('Failed to record login attempt:', error.message);
+    }
   }
 };
 
-module.exports = { checkAccountLockout, recordLoginAttempt };
+const clearFailedAttempts = async (email) => {
+  const normalized = normalizeEmail(email);
+  if (!normalized) return;
+
+  try {
+    await LoginAttempt.deleteMany({ email: normalized, success: false });
+  } catch (_error) {
+    // Non-fatal
+  }
+};
+
+module.exports = {
+  checkAccountLockout,
+  recordLoginAttempt,
+  clearFailedAttempts
+};

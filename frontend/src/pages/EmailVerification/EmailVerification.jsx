@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { useLocation, Link } from 'react-router-dom';
+import { FiCheckCircle, FiXCircle } from 'react-icons/fi';
 import apiClient from '../../services/apiClient';
 import Button from '../../components/Button/Button';
+import { extractApiError } from '../../utils/roleUtils';
 
 const EmailVerification = () => {
   const [status, setStatus] = useState('loading');
@@ -9,59 +11,74 @@ const EmailVerification = () => {
   const location = useLocation();
 
   useEffect(() => {
+    let active = true;
     const verifyEmail = async () => {
       const queryParams = new URLSearchParams(location.search);
       const token = queryParams.get('token');
-      
+
       if (!token) {
-        setStatus('error');
-        setMessage('Invalid or missing verification token.');
+        if (active) {
+          setStatus('error');
+          setMessage('Invalid or missing verification token.');
+        }
         return;
       }
 
       try {
-        await apiClient.get(`/auth/verify-email?token=${token}`);
-        setStatus('success');
-        setMessage('Your email has been successfully verified! You can now log in.');
+        await apiClient.get('/auth/verify-email', { params: { token } });
+        if (active) {
+          setStatus('success');
+          setMessage('Your email has been verified! You can now sign in to EduMentor.');
+        }
       } catch (err) {
-        setStatus('error');
-        setMessage(err.response?.data?.message || 'Verification failed. The token may be expired.');
+        if (active) {
+          setStatus('error');
+          setMessage(extractApiError(err, 'Verification failed. The link may have expired.'));
+        }
       }
     };
 
     verifyEmail();
-  }, [location]);
+    return () => {
+      active = false;
+    };
+  }, [location.search]);
 
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col justify-center items-center py-12">
-      <div className="bg-white p-8 rounded-lg shadow-md max-w-md w-full text-center">
+    <div className="min-h-screen bg-slate-50 flex items-center justify-center px-4 py-12">
+      <div className="bg-white p-9 rounded-3xl border border-slate-200 shadow-lg max-w-md w-full text-center">
         {status === 'loading' && (
           <div>
-            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto"></div>
-            <h2 className="mt-4 text-xl font-semibold">Verifying Email...</h2>
+            <div className="animate-spin rounded-full h-12 w-12 border-2 border-indigo-200 border-t-indigo-600 mx-auto" />
+            <h2 className="mt-5 text-xl font-bold text-slate-900">Verifying your email...</h2>
+            <p className="text-sm text-slate-500 mt-1">Please wait a moment.</p>
           </div>
         )}
         {status === 'success' && (
           <div>
-            <div className="text-green-500 mb-4">
-              <svg className="w-16 h-16 mx-auto" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7"></path></svg>
+            <div className="w-16 h-16 mx-auto rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mb-5">
+              <FiCheckCircle size={32} />
             </div>
-            <h2 className="text-2xl font-bold text-gray-900 mb-2">Verified!</h2>
-            <p className="text-gray-600 mb-6">{message}</p>
+            <h2 className="text-2xl font-extrabold text-slate-900 mb-2">Email Verified!</h2>
+            <p className="text-sm text-slate-600 mb-7">{message}</p>
             <Link to="/login">
-              <Button className="w-full">Go to Login</Button>
+              <Button className="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 font-bold">
+                Go to Sign In
+              </Button>
             </Link>
           </div>
         )}
         {status === 'error' && (
           <div>
-            <div className="text-red-500 mb-4">
-              <svg className="w-16 h-16 mx-auto" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+            <div className="w-16 h-16 mx-auto rounded-2xl bg-red-50 text-red-600 flex items-center justify-center mb-5">
+              <FiXCircle size={32} />
             </div>
-            <h2 className="text-2xl font-bold text-gray-900 mb-2">Verification Failed</h2>
-            <p className="text-gray-600 mb-6">{message}</p>
+            <h2 className="text-2xl font-extrabold text-slate-900 mb-2">Verification Failed</h2>
+            <p className="text-sm text-slate-600 mb-7">{message}</p>
             <Link to="/login">
-              <Button variant="secondary" className="w-full">Back to Login</Button>
+              <Button variant="secondary" className="w-full py-3 rounded-xl font-bold">
+                Back to Sign In
+              </Button>
             </Link>
           </div>
         )}

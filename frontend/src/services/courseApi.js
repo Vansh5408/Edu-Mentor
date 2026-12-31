@@ -2,6 +2,11 @@ import apiClient from './apiClient';
 
 export const courseApi = {
   
+  getCurriculumCatalog: (params) => apiClient.get('/courses/curriculum', { params }),
+  getClasses: (params) => apiClient.get('/courses/classes', { params }),
+  getSubjects: (params) => apiClient.get('/courses/subjects', { params }),
+  getTeacherCourses: (params) => apiClient.get('/courses/teacher/mine', { params }),
+
   getAllCourses: (params) => apiClient.get('/courses', { params }),
   getCourseDetails: (courseId) => apiClient.get(`/courses/${courseId}`),
   getCourseChapters: (courseId) => apiClient.get(`/courses/${courseId}/chapters`),

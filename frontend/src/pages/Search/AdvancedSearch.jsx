@@ -28,7 +28,7 @@ const AdvancedSearch = () => {
     setQuery(localQuery);
     setFilters(cleanFilters);
     performSearch(localQuery, cleanFilters);
-    navigate(`/search?q=${encodeURIComponent(localQuery)}`);
+    navigate(`/student/search?q=${encodeURIComponent(localQuery)}`);
   };
 
   return (

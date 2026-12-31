@@ -10,5 +10,7 @@ const enrollmentSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 enrollmentSchema.index({ student: 1, course: 1 }, { unique: true });
+enrollmentSchema.index({ student: 1, status: 1, createdAt: -1 });
+enrollmentSchema.index({ course: 1, status: 1 });
 
 module.exports = mongoose.models.Enrollment || mongoose.model('Enrollment', enrollmentSchema);

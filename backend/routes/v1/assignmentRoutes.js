@@ -9,7 +9,9 @@ router.use(verifyToken, roleMiddleware(['Teacher', 'Admin']));
 
 router.post('/', asyncWrapper(assignmentController.createAssignment));
 router.get('/', asyncWrapper(assignmentController.getTeacherAssignments));
-router.get('/:id/submissions', asyncWrapper(assignmentController.getSubmissionsForAssignment));
 router.put('/submissions/:id/grade', asyncWrapper(assignmentController.gradeSubmission));
+router.get('/:id/submissions', asyncWrapper(assignmentController.getSubmissionsForAssignment));
+router.put('/:id', asyncWrapper(assignmentController.updateAssignment));
+router.delete('/:id', asyncWrapper(assignmentController.deleteAssignment));
 
 module.exports = router;

@@ -1,12 +1,16 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { useSearchContext } from '../../context/SearchContext';
 
 const SearchAnalytics = () => {
   const { analytics, fetchAnalytics, loading } = useSearchContext();
+  const fetchedRef = useRef(false);
 
   useEffect(() => {
-    fetchAnalytics();
-  }, []);
+    if (!fetchedRef.current) {
+      fetchedRef.current = true;
+      fetchAnalytics();
+    }
+  }, [fetchAnalytics]);
 
   return (
     <div className="p-8 max-w-6xl mx-auto space-y-8">

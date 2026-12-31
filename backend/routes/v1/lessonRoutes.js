@@ -8,10 +8,8 @@ const mediaUploadMiddleware = require('../../middlewares/mediaUploadMiddleware')
 
 router.use(verifyToken);
 
-router.get('/:id', asyncWrapper(lessonController.getLessonDetails));
-
 router.get('/course/:courseId', asyncWrapper(lessonController.getCourseLessons));
-
+router.get('/:id', asyncWrapper(lessonController.getLessonDetails));
 
 router.use(roleMiddleware(['Teacher', 'Admin']));
 

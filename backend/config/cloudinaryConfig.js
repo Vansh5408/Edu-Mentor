@@ -1,10 +1,27 @@
 const { v2: cloudinary } = require('cloudinary');
 
-cloudinary.config({
-  cloud_name: process.env.CLOUDINARY_CLOUD_NAME || 'demo_cloud',
-  api_key: process.env.CLOUDINARY_API_KEY || 'demo_key',
-  api_secret: process.env.CLOUDINARY_API_SECRET || 'demo_secret'
-});
+const cloudName = (process.env.CLOUDINARY_CLOUD_NAME || '').trim();
+const apiKey = (process.env.CLOUDINARY_API_KEY || '').trim();
+const apiSecret = (process.env.CLOUDINARY_API_SECRET || '').trim();
+
+const PLACEHOLDERS = new Set(['demo_cloud', 'demo_key', 'demo_secret', 'your_cloud_name', 'your_api_key', 'your_api_secret']);
+
+const isCloudinaryConfigured = Boolean(
+  cloudName &&
+  apiKey &&
+  apiSecret &&
+  !PLACEHOLDERS.has(cloudName) &&
+  !PLACEHOLDERS.has(apiKey) &&
+  !PLACEHOLDERS.has(apiSecret)
+);
+
+if (isCloudinaryConfigured) {
+  cloudinary.config({
+    cloud_name: cloudName,
+    api_key: apiKey,
+    api_secret: apiSecret,
+  });
+}
 
 const extractPublicId = (url) => {
   if (!url) return null;
@@ -20,5 +37,6 @@ const extractPublicId = (url) => {
 
 module.exports = {
   cloudinary,
-  extractPublicId
+  extractPublicId,
+  isCloudinaryConfigured,
 };

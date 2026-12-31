@@ -1,20 +1,17 @@
 const axios = require('axios');
-const winston = require('winston');
+const logger = require('../utils/logger');
 
-const logger = winston.createLogger({
-  level: 'info',
-  format: winston.format.combine(
-    winston.format.timestamp(),
-    winston.format.json()
-  ),
-  transports: [
-    new winston.transports.Console()
-  ]
-});
+const escapeHtml = (value = '') =>
+  String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 
 class EmailService {
   constructor() {
-    this.apiKey = process.env.BREVO_API_KEY || process.env.SMTP_PASS;
+    this.apiKey = (process.env.BREVO_API_KEY || process.env.SMTP_PASS || '').trim();
     this.apiUrl = 'https://api.brevo.com/v3/smtp/email';
     this.fromEmail = process.env.EMAIL_FROM || process.env.SMTP_FROM || 'noreply@edumentor.com';
     this.fromName = 'EduMentor';
@@ -33,7 +30,8 @@ class EmailService {
    * Helper function with retry logic to send emails via Brevo API
    */
   async sendEmailWithRetry(mailData, retries = 3) {
-    if (!this.apiKey) {
+    const isPlaceholder = !this.apiKey || this.apiKey === 'mock' || this.apiKey === 'your_brevo_api_key';
+    if (isPlaceholder) {
       logger.warn(`Email not sent (API key not configured). To: ${mailData.to[0].email}, Subject: ${mailData.subject}`);
       return false;
     }
@@ -41,6 +39,7 @@ class EmailService {
     for (let attempt = 1; attempt <= retries; attempt++) {
       try {
         const response = await axios.post(this.apiUrl, mailData, {
+          timeout: 10000,
           headers: {
             'accept': 'application/json',
             'api-key': this.apiKey,
@@ -92,7 +91,8 @@ class EmailService {
   }
 
   async sendVerificationEmail(to, token, role) {
-    const link = `${process.env.FRONTEND_URL}/verify-email?token=${token}&role=${role}`;
+    const baseUrl = process.env.FRONTEND_URL || 'http://localhost:5175';
+    const link = `${baseUrl}/verify-email?token=${encodeURIComponent(token || '')}&role=${encodeURIComponent(role || '')}`;
     const html = `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
         <h1 style="color: #333;">Verify your EduMentor Account</h1>
@@ -107,7 +107,8 @@ class EmailService {
   }
 
   async sendPasswordResetEmail(to, token, role) {
-    const link = `${process.env.FRONTEND_URL}/reset-password?token=${token}&role=${role}`;
+    const baseUrl = process.env.FRONTEND_URL || 'http://localhost:5175';
+    const link = `${baseUrl}/reset-password?token=${encodeURIComponent(token || '')}&role=${encodeURIComponent(role || '')}`;
     const html = `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
         <h1 style="color: #333;">Reset your EduMentor Password</h1>
@@ -128,7 +129,7 @@ class EmailService {
         <h1 style="color: #333;">Your Authentication Code</h1>
         <p>Here is your One-Time Password (OTP) for EduMentor:</p>
         <div style="text-align: center; margin: 30px 0;">
-          <span style="font-size: 32px; font-weight: bold; letter-spacing: 5px; color: #333;">${otp}</span>
+          <span style="font-size: 32px; font-weight: bold; letter-spacing: 5px; color: #333;">${escapeHtml(otp)}</span>
         </div>
         <p>This code will expire in 10 minutes. Do not share it with anyone.</p>
         <p>Best regards,<br>The EduMentor Team</p>
@@ -140,7 +141,7 @@ class EmailService {
     const html = `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
         <h1 style="color: #333;">Welcome to EduMentor!</h1>
-        <p>Hi ${name || 'there'},</p>
+        <p>Hi ${escapeHtml(name || 'there')},</p>
         <p>We are thrilled to have you on board. EduMentor is here to help you achieve your learning goals.</p>
         <p>Get started by exploring our platform and discovering the courses tailored for you.</p>
         <p>Best regards,<br>The EduMentor Team</p>

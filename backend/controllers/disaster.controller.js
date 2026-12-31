@@ -1,6 +1,6 @@
 const BackupEngine = require('../services/BackupEngine');
 const RecoveryEngine = require('../services/RecoveryEngine');
-const AuditService = require('../services/AuditService');
+const AuditService = require('../services/auditService');
 const DisasterRecoveryPlan = require('../models/DisasterRecoveryPlan');
 const SystemHealth = require('../models/SystemHealth');
 const BackupPolicy = require('../models/BackupPolicy');

@@ -6,16 +6,14 @@ const authMiddleware = require('../../middlewares/authMiddleware');
 
 const optionalAuth = (req, res, next) => {
   let token;
-  if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
+  if (req.headers.authorization && req.headers.authorization.startsWith('Bearer ')) {
     token = req.headers.authorization.split(' ')[1];
   }
   if (token) {
     try {
-      const { verifyToken } = require('../../utils/jwtHelper');
-      const JWT_SECRET = process.env.JWT_SECRET || 'supersecret';
-      req.user = verifyToken(token, JWT_SECRET);
+      req.user = authMiddleware.verifyAccessToken(token);
     } catch (e) {
-      
+      // ignore invalid optional token
     }
   }
   next();

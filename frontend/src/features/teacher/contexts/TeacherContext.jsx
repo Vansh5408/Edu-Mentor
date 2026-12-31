@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { teacherApi } from '../services/teacherApi';
 
 const TeacherContext = createContext(null);
@@ -8,31 +8,61 @@ export const TeacherProvider = ({ children }) => {
   const [students, setStudents] = useState([]);
   const [assignments, setAssignments] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
 
-  const fetchDashboardData = async () => {
+  const fetchDashboardData = useCallback(async () => {
     setLoading(true);
+    setError(null);
     try {
-      const [statsRes, studentsRes, assignRes] = await Promise.all([
+      const [statsRes, studentsRes, assignRes] = await Promise.allSettled([
         teacherApi.getDashboardStats(),
         teacherApi.getStudents(),
-        teacherApi.getAssignments()
+        teacherApi.getAssignments(),
       ]);
-      setDashboardStats(statsRes.data.data);
-      setStudents(studentsRes.data.data);
-      setAssignments(assignRes.data.data);
-    } catch (error) {
-      console.error('Failed to fetch teacher dashboard data', error);
+
+      if (statsRes.status === 'fulfilled') {
+        setDashboardStats(statsRes.value?.data?.data ?? null);
+      } else {
+        setDashboardStats(null);
+      }
+
+      if (studentsRes.status === 'fulfilled') {
+        const list = studentsRes.value?.data?.data ?? [];
+        setStudents(Array.isArray(list) ? list : []);
+      }
+
+      if (assignRes.status === 'fulfilled') {
+        const list = assignRes.value?.data?.data ?? [];
+        setAssignments(Array.isArray(list) ? list : []);
+      }
+
+      const allFailed = [statsRes, studentsRes, assignRes].every((r) => r.status === 'rejected');
+      if (allFailed) {
+        setError('Unable to load teacher dashboard metrics right now.');
+      }
+    } catch (err) {
+      console.error('Failed to fetch teacher dashboard data', err);
+      setError('Unable to load teacher dashboard metrics right now.');
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     fetchDashboardData();
-  }, []);
+  }, [fetchDashboardData]);
 
   return (
-    <TeacherContext.Provider value={{ dashboardStats, students, assignments, loading, refreshData: fetchDashboardData }}>
+    <TeacherContext.Provider
+      value={{
+        dashboardStats,
+        students,
+        assignments,
+        loading,
+        error,
+        refreshData: fetchDashboardData,
+      }}
+    >
       {children}
     </TeacherContext.Provider>
   );

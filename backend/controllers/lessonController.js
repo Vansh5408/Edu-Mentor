@@ -1,54 +1,158 @@
-const lessonService = require('../services/lessonService');
+const mongoose = require('mongoose');
+const Lesson = require('../models/Lesson/Lesson');
+const Chapter = require('../models/Chapter/Chapter');
+const Topic = require('../models/Topic/Topic');
+const Course = require('../models/Course/Course');
+const Video = require('../models/Video/Video');
+const Notes = require('../models/Notes/Notes');
 const responseFormatter = require('../utils/responseFormatter');
+const { BadRequestError, NotFoundError, ForbiddenError } = require('../utils/AppError');
+
+const getUserId = (req) => req.user?.id || req.user?._id;
+const isAdmin = (req) => String(req.user?.role || '').toLowerCase() === 'admin';
+const isValidObjectId = (id) => mongoose.Types.ObjectId.isValid(id);
+
+const verifyTopicOwnership = async (topicId, req) => {
+  const topic = await Topic.findById(topicId).populate({
+    path: 'chapterRef',
+    populate: { path: 'courseRef' }
+  });
+  if (!topic) throw new NotFoundError('Topic not found');
+  const course = topic.chapterRef?.courseRef;
+  if (!isAdmin(req) && course && course.teacherRef.toString() !== String(getUserId(req))) {
+    throw new ForbiddenError('Unauthorized to modify lessons in this course');
+  }
+  return { topic, chapter: topic.chapterRef, course };
+};
 
 const createLesson = async (req, res) => {
-  const lesson = await lessonService.createLesson(req.user.id, req.body);
+  const { title, description, topicRef, sequenceNumber = 1, duration, content, isPreview, status } = req.body;
+  if (!title || !topicRef) throw new BadRequestError('title and topicRef are required');
+  if (!isValidObjectId(topicRef)) throw new BadRequestError('Invalid topicRef');
+
+  const { chapter, course } = await verifyTopicOwnership(topicRef, req);
+
+  const lesson = await Lesson.create({
+    title: String(title).trim(),
+    description,
+    content,
+    topicRef,
+    chapterRef: chapter?._id,
+    courseRef: course?._id,
+    sequenceNumber: Number(sequenceNumber),
+    duration: duration || '0m',
+    isPreview: Boolean(isPreview),
+    status: ['Draft', 'Published'].includes(status) ? status : 'Published'
+  });
+
+  await Topic.findByIdAndUpdate(topicRef, { $addToSet: { lessons: lesson._id } });
   res.status(201).json(responseFormatter.success('Lesson created successfully', lesson));
 };
 
 const getCourseLessons = async (req, res) => {
-  const lessons = await lessonService.getCourseLessons(req.params.courseId);
+  if (!isValidObjectId(req.params.courseId)) throw new BadRequestError('Invalid courseId');
+  const chapters = await Chapter.find({ courseRef: req.params.courseId }).select('_id').lean();
+  const chapterIds = chapters.map((c) => c._id);
+  const topics = await Topic.find({ chapterRef: { $in: chapterIds } }).select('_id').lean();
+  const topicIds = topics.map((t) => t._id);
+
+  const lessons = await Lesson.find({
+    $or: [{ courseRef: req.params.courseId }, { topicRef: { $in: topicIds } }]
+  })
+    .populate('videoRef')
+    .populate('notesRef')
+    .sort({ sequenceNumber: 1 })
+    .lean();
+
   res.status(200).json(responseFormatter.success('Course lessons fetched', lessons));
 };
 
 const getLessonDetails = async (req, res) => {
-  const lesson = await lessonService.getLessonDetails(req.params.id);
+  if (!isValidObjectId(req.params.id)) throw new BadRequestError('Invalid lesson ID');
+  const lesson = await Lesson.findById(req.params.id)
+    .populate('videoRef')
+    .populate('notesRef')
+    .lean();
+  if (!lesson) throw new NotFoundError('Lesson not found');
   res.status(200).json(responseFormatter.success('Lesson details fetched', lesson));
 };
 
 const updateLesson = async (req, res) => {
-  const lesson = await lessonService.updateLesson(req.user.id, req.params.id, req.body);
+  if (!isValidObjectId(req.params.id)) throw new BadRequestError('Invalid lesson ID');
+  const existing = await Lesson.findById(req.params.id);
+  if (!existing) throw new NotFoundError('Lesson not found');
+  await verifyTopicOwnership(existing.topicRef, req);
+
+  const updates = {};
+  for (const k of ['title', 'description', 'content', 'sequenceNumber', 'duration', 'isPreview', 'status']) {
+    if (req.body[k] !== undefined) updates[k] = req.body[k];
+  }
+  const lesson = await Lesson.findByIdAndUpdate(
+    req.params.id,
+    { $set: updates },
+    { returnDocument: 'after', runValidators: true }
+  );
   res.status(200).json(responseFormatter.success('Lesson updated', lesson));
 };
 
 const deleteLesson = async (req, res) => {
-  await lessonService.deleteLesson(req.user.id, req.params.id);
+  if (!isValidObjectId(req.params.id)) throw new BadRequestError('Invalid lesson ID');
+  const existing = await Lesson.findById(req.params.id);
+  if (!existing) throw new NotFoundError('Lesson not found');
+  await verifyTopicOwnership(existing.topicRef, req);
+
+  await Lesson.findByIdAndDelete(req.params.id);
+  await Topic.findByIdAndUpdate(existing.topicRef, { $pull: { lessons: existing._id } });
   res.status(200).json(responseFormatter.success('Lesson deleted', null));
 };
 
 const uploadVideo = async (req, res) => {
-  const videoData = {
-    videoUrl: req.file ? req.file.path : req.body.videoUrl, 
+  if (!isValidObjectId(req.params.id)) throw new BadRequestError('Invalid lesson ID');
+  const existing = await Lesson.findById(req.params.id);
+  if (!existing) throw new NotFoundError('Lesson not found');
+  await verifyTopicOwnership(existing.topicRef, req);
+
+  const videoUrl = req.file ? req.file.path : req.body.videoUrl;
+  if (!videoUrl) throw new BadRequestError('Video file or videoUrl is required');
+
+  const video = await Video.create({
+    lessonRef: req.params.id,
+    videoUrl,
     storageProvider: req.file ? 'Cloudinary' : 'External',
-    duration: req.body.duration || 0,
+    duration: Number(req.body.duration) || 0,
     quality: req.body.quality || 'Auto'
-  };
-  const video = await lessonService.uploadVideo(req.user.id, req.params.id, videoData);
+  });
+  await Lesson.findByIdAndUpdate(req.params.id, { $set: { videoRef: video._id } });
   res.status(201).json(responseFormatter.success('Video uploaded/linked successfully', video));
 };
 
 const uploadNotes = async (req, res) => {
-  const notesData = {
+  if (!isValidObjectId(req.params.id)) throw new BadRequestError('Invalid lesson ID');
+  const existing = await Lesson.findById(req.params.id);
+  if (!existing) throw new NotFoundError('Lesson not found');
+  await verifyTopicOwnership(existing.topicRef, req);
+
+  const pdfUrl = req.file ? req.file.path : req.body.pdfUrl;
+  if (!pdfUrl) throw new BadRequestError('Notes file or pdfUrl is required');
+
+  const notes = await Notes.create({
+    lessonRef: req.params.id,
     title: req.body.title || 'Lesson Notes',
     description: req.body.description || '',
-    pdfUrl: req.file ? req.file.path : req.body.pdfUrl,
-    fileSize: req.file ? `${(req.file.size / (1024 * 1024)).toFixed(2)} MB` : 'Unknown'
-  };
-  const notes = await lessonService.uploadNotes(req.user.id, req.params.id, notesData);
+    pdfUrl,
+    fileSize: req.file ? `${(req.file.size / (1024 * 1024)).toFixed(2)} MB` : 'Unknown',
+    uploadedBy: getUserId(req)
+  });
+  await Lesson.findByIdAndUpdate(req.params.id, { $set: { notesRef: notes._id } });
   res.status(201).json(responseFormatter.success('Notes uploaded successfully', notes));
 };
 
 module.exports = {
-  createLesson, getCourseLessons, getLessonDetails, updateLesson, deleteLesson,
-  uploadVideo, uploadNotes
+  createLesson,
+  getCourseLessons,
+  getLessonDetails,
+  updateLesson,
+  deleteLesson,
+  uploadVideo,
+  uploadNotes
 };

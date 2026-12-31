@@ -1,13 +1,13 @@
-import { createBrowserRouter, RouterProvider } from 'react-router-dom';
+import { createBrowserRouter, RouterProvider, Outlet, Link } from 'react-router-dom';
 import ProtectedRoute from '../components/ProtectedRoute/ProtectedRoute';
 import RoleGuard from '../components/RoleGuard/RoleGuard';
 import StudentLayout from '../features/student/layouts/StudentLayout';
 import { LearningProvider } from '../features/learning/contexts/LearningContext';
-import { QuizProvider } from '../features/quiz/contexts/QuizContext';
-import { AnalyticsProvider } from '../features/analytics/contexts/AnalyticsContext';
+import { QuizProvider } from '../features/Quiz/contexts/QuizContext';
+import { AnalyticsProvider } from '../features/Analytics/contexts/AnalyticsContext';
 import { TeacherProvider } from '../features/teacher/contexts/TeacherContext';
 import { AdminProvider } from '../features/admin/contexts/AdminContext';
-import { NotificationProvider } from '../features/notifications/contexts/NotificationContext';
+import { NotificationProvider } from '../features/Notifications/contexts/NotificationContext';
 import { AssignmentProvider } from '../features/assignments/contexts/AssignmentContext';
 import { CertificateProvider } from '../features/certificates/contexts/CertificateContext';
 import { AiProvider } from '../features/ai/contexts/AiContext';
@@ -72,9 +72,9 @@ const WebhookManager = React.lazy(() => import('../features/developer/pages/Webh
 import { DeveloperPortal, IntegrationHub, PluginMarketplace } from '../features/developer/pages/DeveloperPlaceholders';
 
 
-const ExecutiveDashboard = React.lazy(() => import('../features/analytics/pages/ExecutiveDashboard'));
-const ReportBuilder = React.lazy(() => import('../features/analytics/pages/ReportBuilder'));
-import { BusinessIntelligenceCenter, ReportHistory, MetricsExplorer as AnalyticsMetrics, RealTimeAnalytics, PipelineMonitor, KPIManagement } from '../features/analytics/pages/AnalyticsPlaceholders';
+const ExecutiveDashboard = React.lazy(() => import('../features/Analytics/pages/ExecutiveDashboard'));
+const ReportBuilder = React.lazy(() => import('../features/Analytics/pages/ReportBuilder'));
+import { BusinessIntelligenceCenter, ReportHistory, MetricsExplorer as AnalyticsMetrics, RealTimeAnalytics, PipelineMonitor, KPIManagement } from '../features/Analytics/pages/AnalyticsPlaceholders';
 
 
 const OperationsDashboard = React.lazy(() => import('../features/operations/pages/OperationsDashboard'));
@@ -95,7 +95,7 @@ import { MyCollections, UploadCenter, KnowledgeBase } from '../features/library/
 
 const GamificationDashboard = React.lazy(() => import('../features/gamification/pages/GamificationDashboard'));
 const AchievementCenter = React.lazy(() => import('../features/gamification/pages/AchievementCenter'));
-import { Leaderboard as PlaceholderLeaderboard, ChallengeCenter, RewardMarketplace } from '../features/gamification/pages/GamificationPlaceholders';
+import { ChallengeCenter, RewardMarketplace } from '../features/gamification/pages/GamificationPlaceholders';
 
 
 const PersonalizedDashboard = React.lazy(() => import('../features/personalization/pages/PersonalizedDashboard'));
@@ -110,7 +110,7 @@ import { RubricManager, AssessmentInsights } from '../features/teacher-ai/pages/
 
 const SupportCenter = React.lazy(() => import('../features/support/pages/SupportCenter'));
 const AgentDashboard = React.lazy(() => import('../features/support/pages/AgentDashboard'));
-import { CustomerSuccessDashboard, KnowledgeBase as SupportKnowledgeBase, FeedbackCenter } from '../features/support/pages/SupportPlaceholders';
+import { CustomerSuccessDashboard, FeedbackCenter } from '../features/support/pages/SupportPlaceholders';
 
 
 const OrganizationDashboard = React.lazy(() => import('../features/iam/pages/OrganizationDashboard'));
@@ -154,10 +154,10 @@ const PromptManager = React.lazy(() => import('../pages/aiops/PromptManager'));
 const AICostDashboard = React.lazy(() => import('../pages/aiops/AICostDashboard'));
 
 
-const UniversalSearch = React.lazy(() => import('../pages/search/UniversalSearch'));
-const KnowledgeExplorer = React.lazy(() => import('../pages/search/KnowledgeExplorer'));
-const SearchAnalytics = React.lazy(() => import('../pages/search/SearchAnalytics'));
-const DiscoveryDashboard = React.lazy(() => import('../pages/search/DiscoveryDashboard'));
+const UniversalSearch = React.lazy(() => import('../pages/Search/UniversalSearch'));
+const KnowledgeExplorer = React.lazy(() => import('../pages/Search/KnowledgeExplorer'));
+const SearchAnalytics = React.lazy(() => import('../pages/Search/SearchAnalytics'));
+const DiscoveryDashboard = React.lazy(() => import('../pages/Search/DiscoveryDashboard'));
 
 
 const Login = React.lazy(() => import('../pages/Login/Login'));
@@ -177,14 +177,14 @@ const LearningLayout = React.lazy(() => import('../features/learning/layouts/Lea
 const LessonDetailPage = React.lazy(() => import('../features/learning/pages/LessonDetailPage'));
 
 
-const QuizLandingPage = React.lazy(() => import('../features/quiz/pages/QuizLandingPage'));
-const QuizScreen = React.lazy(() => import('../features/quiz/pages/QuizScreen'));
-const QuizResultPage = React.lazy(() => import('../features/quiz/pages/QuizResultPage'));
-const TeacherQuizDashboard = React.lazy(() => import('../features/quiz/pages/TeacherQuizDashboard'));
-const QuizBuilder = React.lazy(() => import('../features/quiz/pages/QuizBuilder'));
+const QuizLandingPage = React.lazy(() => import('../features/Quiz/pages/QuizLandingPage'));
+const QuizScreen = React.lazy(() => import('../features/Quiz/pages/QuizScreen'));
+const QuizResultPage = React.lazy(() => import('../features/Quiz/pages/QuizResultPage'));
+const TeacherQuizDashboard = React.lazy(() => import('../features/Quiz/pages/TeacherQuizDashboard'));
+const QuizBuilder = React.lazy(() => import('../features/Quiz/pages/QuizBuilder'));
 
 
-const StudentAnalyticsDashboard = React.lazy(() => import('../features/analytics/pages/StudentAnalyticsDashboard'));
+const StudentAnalyticsDashboard = React.lazy(() => import('../features/Analytics/pages/StudentAnalyticsDashboard'));
 
 
 const TeacherLayout = React.lazy(() => import('../features/teacher/layouts/TeacherLayout'));
@@ -204,7 +204,7 @@ const AuditLogs = React.lazy(() => import('../features/admin/pages/AuditLogs'));
 const AdminNotificationManager = React.lazy(() => import('../features/admin/pages/AdminNotificationManager'));
 
 
-const NotificationCenter = React.lazy(() => import('../features/notifications/pages/NotificationCenter'));
+const NotificationCenter = React.lazy(() => import('../features/Notifications/pages/NotificationCenter'));
 
 
 const MyAssignments = React.lazy(() => import('../features/assignments/pages/MyAssignments'));
@@ -251,7 +251,6 @@ const RevenueDashboard = React.lazy(() => import('../pages/Payment/RevenueDashbo
 
 const LearningAnalytics = React.lazy(() => import('../pages/Analytics/LearningAnalytics'));
 const CourseAnalytics = React.lazy(() => import('../pages/Analytics/CourseAnalytics'));
-const BusinessIntelligence = React.lazy(() => import('../pages/Analytics/BusinessIntelligence'));
 
 
 const LanguageSettings = React.lazy(() => import('../pages/I18n/LanguageSettings'));
@@ -260,18 +259,46 @@ const TranslationManagement = React.lazy(() => import('../pages/I18n/Translation
 
 const SecurityDashboard = React.lazy(() => import('../pages/Security/SecurityDashboard'));
 const AccountSecurity = React.lazy(() => import('../pages/Security/AccountSecurity'));
-const SecurityPrivacyCenter = React.lazy(() => import('../pages/Security/PrivacyCenter'));
 
 const LoadingFallback = () => (
-  <div className="flex h-screen w-screen items-center justify-center">
-    <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
+  <div className="flex min-h-[60vh] w-full items-center justify-center bg-slate-50">
+    <div className="flex flex-col items-center gap-3">
+      <div className="animate-spin rounded-full h-10 w-10 border-2 border-indigo-200 border-t-indigo-600" />
+      <p className="text-xs font-semibold text-slate-500">Loading EduMentor...</p>
+    </div>
+  </div>
+);
+
+const NotFoundPage = () => (
+  <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4">
+    <div className="max-w-md w-full bg-white rounded-3xl border border-slate-200 shadow-lg p-9 text-center">
+      <p className="text-xs font-bold uppercase tracking-widest text-indigo-600 mb-2">404 Error</p>
+      <h1 className="text-3xl font-extrabold text-slate-900 mb-3">Page Not Found</h1>
+      <p className="text-sm text-slate-600 mb-7">
+        The page you are looking for doesn&apos;t exist or may have been moved.
+      </p>
+      <div className="flex flex-col sm:flex-row gap-3 justify-center">
+        <Link
+          to="/"
+          className="px-5 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 transition-colors"
+        >
+          Back to Home
+        </Link>
+        <Link
+          to="/courses"
+          className="px-5 py-2.5 rounded-xl bg-slate-100 text-slate-800 text-sm font-semibold hover:bg-slate-200 transition-colors"
+        >
+          Explore Courses
+        </Link>
+      </div>
+    </div>
   </div>
 );
 
 const ComingSoon = ({ title }) => (
-  <div className="flex flex-col items-center justify-center h-[60vh] text-center">
-    <h2 className="text-3xl font-bold text-gray-900 mb-4">{title}</h2>
-    <p className="text-gray-500 max-w-md">This feature is currently under development. Check back soon for updates!</p>
+  <div className="flex flex-col items-center justify-center h-[60vh] text-center px-4">
+    <h2 className="text-3xl font-bold text-slate-900 mb-3">{title}</h2>
+    <p className="text-slate-500 max-w-md text-sm">This feature is currently under development. Check back soon for updates!</p>
   </div>
 );
 
@@ -398,7 +425,7 @@ const router = createBrowserRouter([
     children: [
       {
         path: '',
-        element: <RoleGuard allowedRoles={['Student']}><NotificationWrapper><AssignmentWrapper><CertificateWrapper><AiWrapper><LiveClassWrapper><GamificationWrapper><SearchWrapper><LanguageProvider><AccessibilityProvider><StudentLayout /></AccessibilityProvider></LanguageProvider></SearchWrapper></GamificationWrapper></LiveClassWrapper></AiWrapper></CertificateWrapper></AssignmentWrapper></NotificationWrapper></RoleGuard>,
+        element: <RoleGuard allowedRoles={['Student']}><QuizWrapper><NotificationWrapper><AssignmentWrapper><CertificateWrapper><AiWrapper><LiveClassWrapper><GamificationWrapper><SearchWrapper><LanguageProvider><AccessibilityProvider><StudentLayout /></AccessibilityProvider></LanguageProvider></SearchWrapper></GamificationWrapper></LiveClassWrapper></AiWrapper></CertificateWrapper></AssignmentWrapper></NotificationWrapper></QuizWrapper></RoleGuard>,
         children: [
           { path: 'dashboard', element: <Suspense fallback={<LoadingFallback />}><DashboardPage /></Suspense> },
           
@@ -413,8 +440,12 @@ const router = createBrowserRouter([
             { path: '', element: <Suspense fallback={<LoadingFallback />}><LessonDetailPage /></Suspense> } // Default placeholder route
           ]},
           
-          { path: 'quiz/:quizId/start', element: <QuizWrapper><Suspense fallback={<LoadingFallback />}><QuizLandingPage /></Suspense></QuizWrapper> },
-          { path: 'quiz/:quizId/attempt', element: <QuizWrapper><Suspense fallback={<LoadingFallback />}><QuizScreen /></Suspense></QuizWrapper> },
+          { path: 'quizzes', element: <Suspense fallback={<LoadingFallback />}><QuizLandingPage /></Suspense> },
+          { path: 'quiz/history', element: <Suspense fallback={<LoadingFallback />}><QuizLandingPage /></Suspense> },
+          { path: 'quiz/attempt/:attemptId', element: <Suspense fallback={<LoadingFallback />}><QuizScreen /></Suspense> },
+          { path: 'quiz/result/:attemptId', element: <Suspense fallback={<LoadingFallback />}><QuizResultPage /></Suspense> },
+          { path: 'quiz/:quizId/start', element: <Suspense fallback={<LoadingFallback />}><QuizLandingPage /></Suspense> },
+          { path: 'quiz/:quizId/attempt', element: <Suspense fallback={<LoadingFallback />}><QuizScreen /></Suspense> },
           { path: 'quiz/:quizId/result', element: <Suspense fallback={<LoadingFallback />}><QuizResultPage /></Suspense> },
 
           
@@ -485,7 +516,6 @@ const router = createBrowserRouter([
 
           
           { path: 'bookmarks', element: <ComingSoon title="Bookmarks" /> },
-          { path: 'notifications', element: <ComingSoon title="Notifications" /> },
           { path: 'profile', element: <ComingSoon title="Student Profile" /> },
           
           
@@ -513,6 +543,9 @@ const router = createBrowserRouter([
           { path: 'dashboard/courses', element: <Suspense fallback={<LoadingFallback />}><ManageCoursesPage /></Suspense> },
           { path: 'dashboard/courses/new', element: <Suspense fallback={<LoadingFallback />}><CreateCourseForm /></Suspense> },
           { path: 'dashboard/courses/:courseId/lessons/new', element: <Suspense fallback={<LoadingFallback />}><LessonCreator /></Suspense> },
+          { path: 'dashboard/quizzes', element: <Suspense fallback={<LoadingFallback />}><TeacherQuizDashboard /></Suspense> },
+          { path: 'dashboard/quizzes/new', element: <Suspense fallback={<LoadingFallback />}><QuizBuilder /></Suspense> },
+          { path: 'dashboard/question-bank', element: <Suspense fallback={<LoadingFallback />}><QuestionBankPage /></Suspense> },
           { path: 'dashboard/courses/:courseId/quizzes', element: <Suspense fallback={<LoadingFallback />}><TeacherQuizDashboard /></Suspense> },
           { path: 'dashboard/courses/:courseId/quizzes/new', element: <Suspense fallback={<LoadingFallback />}><QuizBuilder /></Suspense> },
           { path: 'dashboard/assignments', element: <Suspense fallback={<LoadingFallback />}><AssignmentManager /></Suspense> },
@@ -704,12 +737,18 @@ const router = createBrowserRouter([
   
   {
     path: '/ai-teacher',
-    element: <RoleGuard allowedRoles={['Teacher', 'Admin', 'Institute Owner']}><ProtectedRoute /></RoleGuard>,
+    element: <ProtectedRoute />,
     children: [
-      { path: 'dashboard', element: <Suspense fallback={<LoadingFallback />}><TeacherAIDashboard /></Suspense> },
-      { path: 'grading', element: <Suspense fallback={<LoadingFallback />}><SmartGradingCenter /></Suspense> },
-      { path: 'rubrics', element: <Suspense fallback={<LoadingFallback />}><RubricManager /></Suspense> },
-      { path: 'insights', element: <Suspense fallback={<LoadingFallback />}><AssessmentInsights /></Suspense> }
+      {
+        path: '',
+        element: <RoleGuard allowedRoles={['Teacher', 'Admin', 'Institute Owner']}><Outlet /></RoleGuard>,
+        children: [
+          { path: 'dashboard', element: <Suspense fallback={<LoadingFallback />}><TeacherAIDashboard /></Suspense> },
+          { path: 'grading', element: <Suspense fallback={<LoadingFallback />}><SmartGradingCenter /></Suspense> },
+          { path: 'rubrics', element: <Suspense fallback={<LoadingFallback />}><RubricManager /></Suspense> },
+          { path: 'insights', element: <Suspense fallback={<LoadingFallback />}><AssessmentInsights /></Suspense> }
+        ]
+      }
     ]
   },
 
@@ -735,56 +774,80 @@ const router = createBrowserRouter([
   
   {
     path: '/iam',
-    element: <RoleGuard allowedRoles={['Admin', 'Institute Owner']}><ProtectedRoute /></RoleGuard>,
+    element: <ProtectedRoute />,
     children: [
-      { path: 'organizations', element: <Suspense fallback={<LoadingFallback />}><OrganizationDashboard /></Suspense> },
-      { path: 'roles', element: <Suspense fallback={<LoadingFallback />}><RoleManager /></Suspense> },
-      { path: 'sso', element: <Suspense fallback={<LoadingFallback />}><SSOConfiguration /></Suspense> },
-      { path: 'audit', element: <Suspense fallback={<LoadingFallback />}><AccessAudit /></Suspense> },
-      { path: 'policies', element: <Suspense fallback={<LoadingFallback />}><PolicyManagement /></Suspense> },
-      { path: 'users', element: <Suspense fallback={<LoadingFallback />}><UserGroupManagement /></Suspense> }
+      {
+        path: '',
+        element: <RoleGuard allowedRoles={['Admin', 'Institute Owner']}><Outlet /></RoleGuard>,
+        children: [
+          { path: 'organizations', element: <Suspense fallback={<LoadingFallback />}><OrganizationDashboard /></Suspense> },
+          { path: 'roles', element: <Suspense fallback={<LoadingFallback />}><RoleManager /></Suspense> },
+          { path: 'sso', element: <Suspense fallback={<LoadingFallback />}><SSOConfiguration /></Suspense> },
+          { path: 'audit', element: <Suspense fallback={<LoadingFallback />}><AccessAudit /></Suspense> },
+          { path: 'policies', element: <Suspense fallback={<LoadingFallback />}><PolicyManagement /></Suspense> },
+          { path: 'users', element: <Suspense fallback={<LoadingFallback />}><UserGroupManagement /></Suspense> }
+        ]
+      }
     ]
   },
 
   
   {
     path: '/finance',
-    element: <RoleGuard allowedRoles={['Admin', 'Institute Owner', 'Finance Manager']}><ProtectedRoute /></RoleGuard>,
+    element: <ProtectedRoute />,
     children: [
-      { path: 'dashboard', element: <Suspense fallback={<LoadingFallback />}><FinanceDashboard /></Suspense> },
-      { path: 'invoices', element: <Suspense fallback={<LoadingFallback />}><InvoiceCenter /></Suspense> },
-      { path: 'expenses', element: <Suspense fallback={<LoadingFallback />}><ExpenseManagement /></Suspense> },
-      { path: 'budgets', element: <Suspense fallback={<LoadingFallback />}><BudgetPlanner /></Suspense> },
-      { path: 'analytics', element: <Suspense fallback={<LoadingFallback />}><RevenueAnalytics /></Suspense> },
-      { path: 'reports', element: <Suspense fallback={<LoadingFallback />}><FinancialReports /></Suspense> }
+      {
+        path: '',
+        element: <RoleGuard allowedRoles={['Admin', 'Institute Owner', 'Finance Manager']}><Outlet /></RoleGuard>,
+        children: [
+          { path: 'dashboard', element: <Suspense fallback={<LoadingFallback />}><FinanceDashboard /></Suspense> },
+          { path: 'invoices', element: <Suspense fallback={<LoadingFallback />}><InvoiceCenter /></Suspense> },
+          { path: 'expenses', element: <Suspense fallback={<LoadingFallback />}><ExpenseManagement /></Suspense> },
+          { path: 'budgets', element: <Suspense fallback={<LoadingFallback />}><BudgetPlanner /></Suspense> },
+          { path: 'analytics', element: <Suspense fallback={<LoadingFallback />}><RevenueAnalytics /></Suspense> },
+          { path: 'reports', element: <Suspense fallback={<LoadingFallback />}><FinancialReports /></Suspense> }
+        ]
+      }
     ]
   },
 
   
   {
     path: '/hr',
-    element: <RoleGuard allowedRoles={['Admin', 'Institute Owner', 'HR Manager', 'Teacher', 'Staff']}><ProtectedRoute /></RoleGuard>,
+    element: <ProtectedRoute />,
     children: [
-      { path: 'dashboard', element: <RoleGuard allowedRoles={['Admin', 'Institute Owner', 'HR Manager']}><Suspense fallback={<LoadingFallback />}><HRDashboard /></Suspense></RoleGuard> },
-      { path: 'attendance', element: <Suspense fallback={<LoadingFallback />}><AttendanceCenter /></Suspense> },
-      { path: 'performance', element: <Suspense fallback={<LoadingFallback />}><PerformanceReviews /></Suspense> },
-      { path: 'directory', element: <Suspense fallback={<LoadingFallback />}><EmployeeDirectory /></Suspense> },
-      { path: 'teachers', element: <Suspense fallback={<LoadingFallback />}><TeacherManagement /></Suspense> },
-      { path: 'training', element: <Suspense fallback={<LoadingFallback />}><TrainingCenter /></Suspense> },
-      { path: 'recruitment', element: <Suspense fallback={<LoadingFallback />}><RecruitmentDashboard /></Suspense> }
+      {
+        path: '',
+        element: <RoleGuard allowedRoles={['Admin', 'Institute Owner', 'HR Manager', 'Teacher', 'Staff']}><Outlet /></RoleGuard>,
+        children: [
+          { path: 'dashboard', element: <RoleGuard allowedRoles={['Admin', 'Institute Owner', 'HR Manager']}><Suspense fallback={<LoadingFallback />}><HRDashboard /></Suspense></RoleGuard> },
+          { path: 'attendance', element: <Suspense fallback={<LoadingFallback />}><AttendanceCenter /></Suspense> },
+          { path: 'performance', element: <Suspense fallback={<LoadingFallback />}><PerformanceReviews /></Suspense> },
+          { path: 'directory', element: <Suspense fallback={<LoadingFallback />}><EmployeeDirectory /></Suspense> },
+          { path: 'teachers', element: <Suspense fallback={<LoadingFallback />}><TeacherManagement /></Suspense> },
+          { path: 'training', element: <Suspense fallback={<LoadingFallback />}><TrainingCenter /></Suspense> },
+          { path: 'recruitment', element: <Suspense fallback={<LoadingFallback />}><RecruitmentDashboard /></Suspense> }
+        ]
+      }
     ]
   },
 
   
   {
     path: '/workflows',
-    element: <RoleGuard allowedRoles={['Admin', 'Institute Owner', 'HR Manager', 'Teacher']}><ProtectedRoute /></RoleGuard>,
+    element: <ProtectedRoute />,
     children: [
-      { path: '', element: <Suspense fallback={<LoadingFallback />}><WorkflowDashboard /></Suspense> },
-      { path: 'builder', element: <Suspense fallback={<LoadingFallback />}><WorkflowBuilder /></Suspense> },
-      { path: 'builder/:id', element: <Suspense fallback={<LoadingFallback />}><WorkflowBuilder /></Suspense> },
-      { path: 'approvals', element: <Suspense fallback={<LoadingFallback />}><ApprovalCenter /></Suspense> },
-      { path: 'tasks', element: <Suspense fallback={<LoadingFallback />}><TaskManager /></Suspense> }
+      {
+        path: '',
+        element: <RoleGuard allowedRoles={['Admin', 'Institute Owner', 'HR Manager', 'Teacher']}><Outlet /></RoleGuard>,
+        children: [
+          { path: '', element: <Suspense fallback={<LoadingFallback />}><WorkflowDashboard /></Suspense> },
+          { path: 'builder', element: <Suspense fallback={<LoadingFallback />}><WorkflowBuilder /></Suspense> },
+          { path: 'builder/:id', element: <Suspense fallback={<LoadingFallback />}><WorkflowBuilder /></Suspense> },
+          { path: 'approvals', element: <Suspense fallback={<LoadingFallback />}><ApprovalCenter /></Suspense> },
+          { path: 'tasks', element: <Suspense fallback={<LoadingFallback />}><TaskManager /></Suspense> }
+        ]
+      }
     ]
   },
 
@@ -803,24 +866,36 @@ const router = createBrowserRouter([
   
   {
     path: '/aiops',
-    element: <RoleGuard allowedRoles={['Admin', 'Institute Owner', 'Data Scientist']}><ProtectedRoute /></RoleGuard>,
+    element: <ProtectedRoute />,
     children: [
-      { path: 'dashboard', element: <Suspense fallback={<LoadingFallback />}><AIOpsDashboard /></Suspense> },
-      { path: 'models', element: <Suspense fallback={<LoadingFallback />}><ModelRegistry /></Suspense> },
-      { path: 'prompts', element: <Suspense fallback={<LoadingFallback />}><PromptManager /></Suspense> },
-      { path: 'costs', element: <Suspense fallback={<LoadingFallback />}><AICostDashboard /></Suspense> }
+      {
+        path: '',
+        element: <RoleGuard allowedRoles={['Admin', 'Institute Owner', 'Data Scientist']}><Outlet /></RoleGuard>,
+        children: [
+          { path: 'dashboard', element: <Suspense fallback={<LoadingFallback />}><AIOpsDashboard /></Suspense> },
+          { path: 'models', element: <Suspense fallback={<LoadingFallback />}><ModelRegistry /></Suspense> },
+          { path: 'prompts', element: <Suspense fallback={<LoadingFallback />}><PromptManager /></Suspense> },
+          { path: 'costs', element: <Suspense fallback={<LoadingFallback />}><AICostDashboard /></Suspense> }
+        ]
+      }
     ]
   },
 
   
   {
     path: '/search',
-    element: <RoleGuard allowedRoles={['Student', 'Teacher', 'Admin', 'Institute Owner']}><ProtectedRoute /></RoleGuard>,
+    element: <ProtectedRoute />,
     children: [
-      { path: 'universal', element: <Suspense fallback={<LoadingFallback />}><UniversalSearch /></Suspense> },
-      { path: 'knowledge', element: <Suspense fallback={<LoadingFallback />}><KnowledgeExplorer /></Suspense> },
-      { path: 'analytics', element: <Suspense fallback={<LoadingFallback />}><SearchAnalytics /></Suspense> },
-      { path: 'discovery', element: <Suspense fallback={<LoadingFallback />}><DiscoveryDashboard /></Suspense> }
+      {
+        path: '',
+        element: <RoleGuard allowedRoles={['Student', 'Teacher', 'Admin', 'Institute Owner']}><Outlet /></RoleGuard>,
+        children: [
+          { path: 'universal', element: <Suspense fallback={<LoadingFallback />}><UniversalSearch /></Suspense> },
+          { path: 'knowledge', element: <Suspense fallback={<LoadingFallback />}><KnowledgeExplorer /></Suspense> },
+          { path: 'analytics', element: <Suspense fallback={<LoadingFallback />}><SearchAnalytics /></Suspense> },
+          { path: 'discovery', element: <Suspense fallback={<LoadingFallback />}><DiscoveryDashboard /></Suspense> }
+        ]
+      }
     ]
   },
 
@@ -835,7 +910,7 @@ const router = createBrowserRouter([
     ]
   },
   
-  { path: '*', element: <div className="flex h-screen items-center justify-center text-2xl font-bold">404 - Not Found</div> }
+  { path: '*', element: <NotFoundPage /> }
 ]);
 
 export default function AppRouter() {

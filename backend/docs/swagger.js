@@ -1,4 +1,8 @@
+const path = require('path');
 const swaggerJsdoc = require('swagger-jsdoc');
+
+const routesGlob = path.join(__dirname, '../routes/**/*.js').replace(/\\/g, '/');
+const modelsGlob = path.join(__dirname, '../models/**/*.js').replace(/\\/g, '/');
 
 const options = {
   definition: {
@@ -14,7 +18,7 @@ const options = {
     },
     servers: [
       {
-        url: 'http://localhost:5000',
+        url: process.env.BACKEND_URL || `http://localhost:${process.env.PORT || 5000}`,
         description: 'Development Server',
       },
       {
@@ -37,7 +41,7 @@ const options = {
       },
     ],
   },
-  apis: ['./routes/**/*.js', './models/**/*.js'],
+  apis: [routesGlob, modelsGlob],
 };
 
 const specs = swaggerJsdoc(options);

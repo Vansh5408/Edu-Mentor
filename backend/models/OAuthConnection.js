@@ -6,8 +6,8 @@ const oAuthConnectionSchema = new mongoose.Schema({
   
   developerApplicationId: { type: mongoose.Schema.Types.ObjectId, ref: 'DeveloperApplication', required: true },
   
-  accessToken: { type: String, required: true },
-  refreshToken: { type: String },
+  accessToken: { type: String, required: true, select: false },
+  refreshToken: { type: String, select: false },
   expiresAt: { type: Date },
   
   scopes: [{ type: String }],

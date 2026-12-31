@@ -1,4 +1,4 @@
-const UserXP = require('../models/gamification/UserXP');
+const UserXP = require('../models/Gamification/UserXP');
 
 class LeaderboardService {
     

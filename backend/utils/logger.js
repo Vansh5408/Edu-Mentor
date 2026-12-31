@@ -1,5 +1,11 @@
+const path = require('path');
+const fs = require('fs');
 const winston = require('winston');
 const DailyRotateFile = require('winston-daily-rotate-file');
+
+const isTest = process.env.NODE_ENV === 'test';
+const isProd = process.env.NODE_ENV === 'production';
+const logsDir = path.join(__dirname, '..', 'logs');
 
 const logFormat = winston.format.combine(
   winston.format.timestamp({ format: 'YYYY-MM-DD HH:mm:ss' }),
@@ -8,40 +14,49 @@ const logFormat = winston.format.combine(
   winston.format.json()
 );
 
-const transportDailyRotate = new DailyRotateFile({
-  filename: 'logs/application-%DATE%.log',
-  datePattern: 'YYYY-MM-DD',
-  zippedArchive: true,
-  maxSize: '20m',
-  maxFiles: '14d',
-});
+const transports = [];
 
-const errorTransport = new DailyRotateFile({
-  filename: 'logs/error-%DATE%.log',
-  datePattern: 'YYYY-MM-DD',
-  level: 'error',
-  zippedArchive: true,
-  maxSize: '20m',
-  maxFiles: '30d',
-});
+if (!isTest) {
+  fs.mkdirSync(logsDir, { recursive: true });
+
+  transports.push(
+    new DailyRotateFile({
+      filename: path.join(logsDir, 'application-%DATE%.log'),
+      datePattern: 'YYYY-MM-DD',
+      zippedArchive: true,
+      maxSize: '20m',
+      maxFiles: '14d',
+    }),
+    new DailyRotateFile({
+      filename: path.join(logsDir, 'error-%DATE%.log'),
+      datePattern: 'YYYY-MM-DD',
+      level: 'error',
+      zippedArchive: true,
+      maxSize: '20m',
+      maxFiles: '30d',
+    })
+  );
+}
+
+if (!isProd) {
+  transports.push(
+    new winston.transports.Console({
+      level: isTest ? (process.env.LOG_LEVEL || 'error') : 'debug',
+      format: winston.format.combine(
+        winston.format.colorize(),
+        winston.format.simple()
+      ),
+    })
+  );
+} else if (transports.length === 0) {
+  transports.push(new winston.transports.Console({ format: logFormat }));
+}
 
 const logger = winston.createLogger({
-  level: process.env.NODE_ENV === 'production' ? 'info' : 'debug',
+  level: process.env.LOG_LEVEL || (isProd ? 'info' : isTest ? 'error' : 'debug'),
   format: logFormat,
   defaultMeta: { service: 'edumentor-api' },
-  transports: [
-    transportDailyRotate,
-    errorTransport,
-  ],
+  transports,
 });
-
-if (process.env.NODE_ENV !== 'production') {
-  logger.add(new winston.transports.Console({
-    format: winston.format.combine(
-      winston.format.colorize(),
-      winston.format.simple()
-    ),
-  }));
-}
 
 module.exports = logger;

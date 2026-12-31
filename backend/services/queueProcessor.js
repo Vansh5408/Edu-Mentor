@@ -1,3 +1,4 @@
+const mongoose = require('mongoose');
 const WorkflowQueue = require('../models/WorkflowQueue');
 const workflowEngine = require('./workflowEngine'); 
 const logger = require('../utils/logger');
@@ -25,30 +26,34 @@ class QueueProcessor {
   async poll() {
     if (!this.isProcessing) return;
 
-    try {
-      
-      const jobs = await WorkflowQueue.find({
-        status: 'PENDING',
-        runAt: { $lte: new Date() }
-      }).sort({ runAt: 1 }).limit(10); 
+    if (mongoose.connection.readyState === 1) {
+      try {
+        const jobs = await WorkflowQueue.find({
+          status: 'PENDING',
+          runAt: { $lte: new Date() }
+        }).sort({ runAt: 1 }).limit(10); 
 
-      for (const job of jobs) {
-        
-        const updated = await WorkflowQueue.findOneAndUpdate(
-          { _id: job._id, status: 'PENDING' },
-          { status: 'PROCESSING' }
-        );
+        for (const job of jobs) {
+          const updated = await WorkflowQueue.findOneAndUpdate(
+            { _id: job._id, status: 'PENDING' },
+            { status: 'PROCESSING' }
+          );
 
-        if (updated) {
-          this.processJob(updated).catch(err => logger.error('Job processing error:', err));
+          if (updated) {
+            this.processJob(updated).catch(err => logger.error('Job processing error:', err));
+          }
         }
+      } catch (err) {
+        logger.error('Error in Queue Processor poll:', err);
       }
-    } catch (err) {
-      logger.error('Error in Queue Processor poll:', err);
     }
 
-    
-    this.timer = setTimeout(() => this.poll(), this.pollInterval);
+    if (this.isProcessing) {
+      this.timer = setTimeout(() => this.poll(), this.pollInterval);
+      if (typeof this.timer.unref === 'function') {
+        this.timer.unref();
+      }
+    }
   }
 
   async processJob(job) {

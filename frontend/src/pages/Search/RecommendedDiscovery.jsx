@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import { useSearch } from '../../context/SearchContext';
 import { getRecommendedDiscovery } from '../../services/Search/searchService';
 import SearchResultCard from '../../components/Search/SearchResultCard';
 import { FiCompass, FiLoader } from 'react-icons/fi';
@@ -12,7 +11,8 @@ const RecommendedDiscovery = () => {
     const fetchRecommended = async () => {
       try {
         const res = await getRecommendedDiscovery();
-        setRecommended(res.data);
+        const list = Array.isArray(res) ? res : Array.isArray(res?.data) ? res.data : [];
+        setRecommended(list);
       } catch (error) {
         console.error("Error fetching recommended:", error);
       } finally {

@@ -1,36 +1,36 @@
 const analyticsService = require('../services/analyticsService');
+const asyncWrapper = require('../utils/asyncWrapper');
 const responseFormatter = require('../utils/responseFormatter');
 const EventLog = require('../models/EventLog');
 const BusinessMetric = require('../models/BusinessMetric');
 const DashboardLayout = require('../models/DashboardLayout');
 const ReportDefinition = require('../models/ReportDefinition');
 const reportEngineService = require('../services/reportEngineService');
-const eventBusService = require('../services/eventBusService');
 
-const getDashboardSummary = async (req, res) => {
-  const summary = await analyticsService.getDashboardSummary(req.user.id);
+const getDashboardSummary = asyncWrapper(async (req, res) => {
+  const summary = await analyticsService.getDashboardSummary(req.user.id || req.user._id);
   res.status(200).json(responseFormatter.success('Dashboard summary fetched', summary));
-};
+});
 
-const getSubjectAnalytics = async (req, res) => {
-  const subjects = await analyticsService.getSubjectAnalytics(req.user.id);
+const getSubjectAnalytics = asyncWrapper(async (req, res) => {
+  const subjects = await analyticsService.getSubjectAnalytics(req.user.id || req.user._id);
   res.status(200).json(responseFormatter.success('Subject analytics fetched', subjects));
-};
+});
 
-const getStudyTimeAnalytics = async (req, res) => {
-  const studyTime = await analyticsService.getStudyTimeAnalytics(req.user.id);
+const getStudyTimeAnalytics = asyncWrapper(async (req, res) => {
+  const studyTime = await analyticsService.getStudyTimeAnalytics(req.user.id || req.user._id);
   res.status(200).json(responseFormatter.success('Study time fetched', studyTime));
-};
+});
 
-const getQuizHistory = async (req, res) => {
-  const history = await analyticsService.getQuizHistory(req.user.id);
+const getQuizHistory = asyncWrapper(async (req, res) => {
+  const history = await analyticsService.getQuizHistory(req.user.id || req.user._id);
   res.status(200).json(responseFormatter.success('Quiz history fetched', history));
-};
+});
 
-const getRecommendations = async (req, res) => {
-  const recommendations = await analyticsService.getRecommendations(req.user.id);
+const getRecommendations = asyncWrapper(async (req, res) => {
+  const recommendations = await analyticsService.getRecommendations(req.user.id || req.user._id);
   res.status(200).json(responseFormatter.success('Recommendations fetched', recommendations));
-};
+});
 
 
 const getEventStream = async (req, res, next) => {
@@ -45,7 +45,10 @@ const getEventStream = async (req, res, next) => {
 
 const getBusinessMetrics = async (req, res, next) => {
     try {
-        const metrics = await BusinessMetric.find({});
+        const filter = req.tenant?._id
+            ? { $or: [{ tenantId: req.tenant._id }, { isCore: true }] }
+            : { isCore: true };
+        const metrics = await BusinessMetric.find(filter);
         res.status(200).json({ success: true, data: metrics });
     } catch (error) { next(error); }
 };
@@ -93,7 +96,7 @@ const updateDashboardLayout = async (req, res, next) => {
         const dashboard = await DashboardLayout.findOneAndUpdate(
             { tenantId: req.tenant?._id, roleTarget: req.user.role },
             { widgets: req.body.widgets },
-            { new: true, upsert: true }
+            { returnDocument: 'after', upsert: true }
         );
         res.status(200).json({ success: true, data: dashboard });
     } catch (error) { next(error); }

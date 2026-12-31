@@ -16,4 +16,4 @@ auditLogSchema.index({ actorId: 1, action: 1 });
 auditLogSchema.index({ entity: 1, entityId: 1 });
 auditLogSchema.index({ createdAt: -1 });
 
-module.exports = mongoose.models.AuditLog || mongoose.model('AuditLog', auditLogSchema);
+module.exports = mongoose.models.SecurityAuditLog || mongoose.model('SecurityAuditLog', auditLogSchema);

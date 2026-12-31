@@ -1,63 +1,87 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { FiStar, FiClock, FiBook, FiUser, FiPlay } from 'react-icons/fi';
+import { FiStar, FiClock, FiBook, FiUser, FiPlay, FiBookOpen } from 'react-icons/fi';
 import Button from '../../../components/Button/Button';
 
 const CourseCard = ({ course }) => {
+  const courseId = course._id || course.id;
+  const targetUrl = courseId ? `/student/course/${courseId}` : '/student/courses';
+
   return (
     <motion.div
-      whileHover={{ y: -5 }}
-      className="bg-white rounded-2xl overflow-hidden shadow-sm hover:shadow-xl transition-all border border-gray-100 flex flex-col h-full group"
+      whileHover={{ y: -4 }}
+      className="bg-white rounded-2xl overflow-hidden shadow-sm hover:shadow-xl transition-all border border-slate-200/80 flex flex-col h-full group"
     >
-      <div className="relative h-48 overflow-hidden bg-gray-200">
-        <img src={course.thumbnail} alt={course.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
-        
-        {}
-        <div className="absolute top-3 left-3 bg-white/90 backdrop-blur-sm px-2.5 py-1 rounded-md text-xs font-bold text-blue-700 shadow-sm">
-          Class {course.classLevel} • {course.subject}
+      <div className="relative h-44 overflow-hidden bg-gradient-to-br from-indigo-600 to-purple-700 flex items-center justify-center">
+        {course.thumbnail ? (
+          <img
+            src={course.thumbnail}
+            alt={course.name || course.title}
+            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+          />
+        ) : (
+          <FiBookOpen className="text-white/50 text-5xl" />
+        )}
+
+        <div className="absolute top-3 left-3 bg-white/95 backdrop-blur-xs px-2.5 py-1 rounded-full text-[11px] font-bold text-indigo-700 shadow-xs">
+          {[course.board, course.classLevel ? `Class ${course.classLevel}` : '', course.subject]
+            .filter(Boolean)
+            .join(' • ')}
         </div>
-        <div className="absolute bottom-3 right-3 bg-black/70 backdrop-blur-sm px-2 py-1 rounded-md text-xs font-medium text-white flex items-center gap-1 shadow-sm">
-          <FiClock /> {course.duration}
-        </div>
+        {course.duration && (
+          <div className="absolute bottom-3 right-3 bg-slate-900/75 backdrop-blur-xs px-2 py-1 rounded-md text-[11px] font-medium text-white flex items-center gap-1">
+            <FiClock /> {course.duration}
+          </div>
+        )}
       </div>
-      
+
       <div className="p-5 flex flex-col flex-grow">
-        <div className="flex justify-between items-start mb-2 gap-2">
-          <h3 className="text-lg font-bold text-gray-900 line-clamp-2 leading-tight">{course.name}</h3>
+        <h3 className="text-base font-bold text-slate-900 line-clamp-2 leading-snug mb-2">
+          {course.name || course.title}
+        </h3>
+
+        <div className="flex items-center text-xs text-slate-500 mb-4 gap-3 font-medium">
+          <span className="flex items-center gap-1 text-amber-500 font-bold">
+            <FiStar className="fill-current" /> {course.rating || '4.8'}
+          </span>
+          <span className="w-1 h-1 bg-slate-300 rounded-full" />
+          <span className="flex items-center gap-1">
+            <FiBook /> {course.chapterCount || 0} Chapters
+          </span>
         </div>
-        
-        <div className="flex items-center text-sm text-gray-500 mb-4 gap-3">
-          <span className="flex items-center gap-1.5 font-medium text-yellow-500"><FiStar className="fill-current" /> {course.rating}</span>
-          <span className="w-1 h-1 bg-gray-300 rounded-full"></span>
-          <span className="flex items-center gap-1.5"><FiBook /> {course.chapterCount} Chapters</span>
-        </div>
-        
-        {course.progress !== undefined && (
+
+        {course.progress !== undefined && course.progress > 0 && (
           <div className="mb-4">
-            <div className="flex justify-between text-xs font-medium text-gray-500 mb-1.5">
+            <div className="flex justify-between text-xs font-medium text-slate-500 mb-1">
               <span>Progress</span>
-              <span className="text-blue-600">{course.progress}%</span>
+              <span className="text-indigo-600 font-bold">{course.progress}%</span>
             </div>
-            <div className="w-full bg-gray-100 rounded-full h-1.5">
-              <div className="bg-blue-600 h-1.5 rounded-full transition-all duration-1000" style={{ width: `${course.progress}%` }}></div>
+            <div className="w-full bg-slate-100 rounded-full h-1.5">
+              <div
+                className="bg-indigo-600 h-1.5 rounded-full transition-all duration-500"
+                style={{ width: `${Math.min(100, course.progress)}%` }}
+              />
             </div>
           </div>
         )}
-        
-        <div className="mt-auto pt-4 border-t border-gray-50 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-100">
+
+        <div className="mt-auto pt-4 border-t border-slate-100 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-8 h-8 rounded-full bg-indigo-50 text-indigo-600 flex items-center justify-center border border-indigo-100 shrink-0">
               <FiUser size={14} />
             </div>
-            <div>
-              <p className="text-xs text-gray-500 leading-none mb-0.5">Instructor</p>
-              <p className="text-sm font-semibold text-gray-900 leading-none">{course.teacher}</p>
+            <div className="min-w-0">
+              <p className="text-[10px] text-slate-400 uppercase font-bold leading-none mb-0.5">Faculty</p>
+              <p className="text-xs font-semibold text-slate-900 leading-none truncate">{course.teacher || 'EduMentor'}</p>
             </div>
           </div>
-          
-          <Button variant="primary" className="px-4 py-2 text-sm rounded-lg flex items-center gap-1.5">
-            <FiPlay /> Start
-          </Button>
+
+          <Link to={targetUrl}>
+            <Button variant="primary" className="px-3.5 py-2 text-xs rounded-lg flex items-center gap-1.5">
+              <FiPlay size={12} /> Start
+            </Button>
+          </Link>
         </div>
       </div>
     </motion.div>

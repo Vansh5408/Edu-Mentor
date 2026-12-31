@@ -1,6 +1,6 @@
 const DeveloperApplication = require('../models/DeveloperApplication');
 const APIManagementService = require('../services/APIManagementService');
-const WebhookEngine = require('../services/WebhookEngine');
+const WebhookEngine = require('../services/webhookEngine');
 const Webhook = require('../models/Webhook');
 
 exports.createDeveloperApp = async (req, res) => {

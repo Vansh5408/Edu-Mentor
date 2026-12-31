@@ -1,6 +1,6 @@
 const BackupSnapshot = require('../models/BackupSnapshot');
 const RecoveryExecution = require('../models/RecoveryExecution');
-const AuditService = require('./AuditService');
+const AuditService = require('./auditService');
 
 class RecoveryEngine {
     async restoreFromSnapshot(tenantId, userId, snapshotId, restoreOptions = {}) {

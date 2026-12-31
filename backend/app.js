@@ -1,3 +1,4 @@
+const path = require('path');
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
@@ -9,88 +10,148 @@ const swaggerUi = require('swagger-ui-express');
 const swaggerSpecs = require('./docs/swagger');
 const errorHandler = require('./middlewares/errorHandler');
 const v1Routes = require('./routes/v1');
+const ApiError = require('./utils/ApiError');
 const logger = require('./utils/logger');
-const { Sentry } = require('./utils/sentry');
+const { Sentry, isSentryEnabled } = require('./utils/sentry');
 const { resolveTenant } = require('./middlewares/tenantMiddleware');
+const { getAllowedOrigins, isOriginAllowed } = require('./config');
 
 const app = express();
+const isProd = process.env.NODE_ENV === 'production';
+const isTest = process.env.NODE_ENV === 'test';
 
+if (isProd) {
+  app.set('trust proxy', 1);
+}
 
-app.use(helmet({
-  contentSecurityPolicy: {
-    directives: {
-      defaultSrc: ["'self'"],
-      scriptSrc: ["'self'", "'unsafe-inline'", "'unsafe-eval'"],
-      styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
-      fontSrc: ["'self'", "https://fonts.gstatic.com"],
-      imgSrc: ["'self'", "data:", "https://res.cloudinary.com", "blob:"],
-      connectSrc: ["'self'", process.env.FRONTEND_URL || 'http://localhost:5175', "https://api.edumentor.com"],
-      frameSrc: ["'self'", "https://www.youtube.com"],
-      objectSrc: ["'none'"],
-      upgradeInsecureRequests: [],
+const allowedOrigins = getAllowedOrigins();
+const connectSrc = [
+  "'self'",
+  ...allowedOrigins,
+  'https://api.edumentor.com',
+  ...(isProd ? ['wss://api.edumentor.com'] : ['ws://localhost:*', 'ws://127.0.0.1:*', 'http://localhost:5000']),
+];
+
+const cspDirectives = {
+  defaultSrc: ["'self'"],
+  scriptSrc: ["'self'", "'unsafe-inline'", "'unsafe-eval'"],
+  styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+  fontSrc: ["'self'", 'https://fonts.gstatic.com'],
+  imgSrc: ["'self'", 'data:', 'https://res.cloudinary.com', 'blob:'],
+  connectSrc,
+  frameSrc: ["'self'", 'https://www.youtube.com'],
+  objectSrc: ["'none'"],
+};
+
+if (isProd) {
+  cspDirectives.upgradeInsecureRequests = [];
+}
+
+app.use(
+  helmet({
+    contentSecurityPolicy: {
+      directives: cspDirectives,
     },
-  },
-  crossOriginEmbedderPolicy: false,
-  hsts: {
-    maxAge: 31536000,
-    includeSubDomains: true,
-    preload: true
-  },
-  frameguard: { action: 'deny' },
-  dnsPrefetchControl: { allow: false }
-}));
+    crossOriginEmbedderPolicy: false,
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
+    hsts: isProd
+      ? {
+          maxAge: 31536000,
+          includeSubDomains: true,
+          preload: true,
+        }
+      : false,
+    frameguard: { action: 'deny' },
+    dnsPrefetchControl: { allow: false },
+  })
+);
 
-app.use(cors({
-  origin: [
-    process.env.FRONTEND_URL || 'http://localhost:5175',
-    'http://localhost:5176',
-    'http://localhost:5177',
-    'http://127.0.0.1:5175',
-    'http://127.0.0.1:5176',
-    'http://127.0.0.1:5177'
-  ],
-  credentials: true,
-  methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization']
-}));
-
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      if (isOriginAllowed(origin)) {
+        return callback(null, true);
+      }
+      logger.warn(`Blocked CORS request from disallowed origin: ${origin}`);
+      return callback(new ApiError(403, 'Not allowed by CORS'));
+    },
+    credentials: true,
+    methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'x-tenant-id', 'x-api-key'],
+  })
+);
 
 const limiter = rateLimit({
-  windowMs: 15 * 60 * 1000, 
-  max: process.env.NODE_ENV === 'production' ? 100 : 1000, 
-  message: 'Too many requests from this IP, please try again after 15 minutes',
+  windowMs: 15 * 60 * 1000,
+  max: isProd ? 200 : 1000,
+  skip: (req) => isTest || req.path.startsWith('/v1/health') || req.path.startsWith('/v1/metrics'),
+  handler: (req, res) => {
+    res.status(429).json({
+      success: false,
+      message: 'Too many requests from this IP, please try again after 15 minutes',
+    });
+  },
   standardHeaders: true,
   legacyHeaders: false,
 });
 app.use('/api', limiter);
-
 
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use(cookieParser());
 app.use(compression());
 
+if (!isTest) {
+  app.use(
+    morgan(isProd ? 'combined' : 'dev', {
+      stream: { write: (message) => logger.info(message.trim()) },
+    })
+  );
+}
 
-app.use(morgan(
-  process.env.NODE_ENV === 'production' ? 'combined' : 'dev',
-  { stream: { write: message => logger.info(message.trim()) } }
-));
-
+app.use(
+  '/uploads',
+  express.static(path.join(__dirname, 'uploads'), {
+    dotfiles: 'deny',
+    index: false,
+  })
+);
 
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpecs));
 
+app.get('/', (req, res) => {
+  res.status(200).json({
+    success: true,
+    message: 'EduMentor API is running',
+    data: {
+      version: 'v1',
+      health: '/api/v1/health',
+      docs: '/api-docs',
+    },
+  });
+});
+
+app.get('/health', (req, res) => {
+  res.status(200).json({
+    success: true,
+    message: 'EduMentor API is healthy',
+    status: 'UP',
+    timestamp: new Date().toISOString(),
+  });
+});
 
 app.use(resolveTenant);
 
-
 app.use('/api/v1', v1Routes);
 
+// Express 5-safe 404 handler (no '*' wildcard)
+app.use((req, res, next) => {
+  next(new ApiError(404, `Route not found: ${req.method} ${req.originalUrl}`));
+});
 
-
-if (process.env.SENTRY_DSN) {
+if (isSentryEnabled() && typeof Sentry.setupExpressErrorHandler === 'function') {
   Sentry.setupExpressErrorHandler(app);
 }
-
 
 app.use(errorHandler);
 

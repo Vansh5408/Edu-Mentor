@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useCallback } from 'react';
 import { gamificationApi } from '../services/gamificationApi';
 
 const GamificationContext = createContext(null);
@@ -8,37 +8,41 @@ export const GamificationProvider = ({ children }) => {
   const [leaderboard, setLeaderboard] = useState([]);
   const [loading, setLoading] = useState(false);
 
-  const fetchProfile = async () => {
+  const fetchProfile = useCallback(async () => {
+    setLoading(true);
     try {
       const res = await gamificationApi.getProfile();
-      setProfile(res.data.data);
+      setProfile(res?.data?.data ?? null);
     } catch (err) {
-      console.error(err);
+      console.error('Failed to fetch gamification profile', err);
+    } finally {
+      setLoading(false);
     }
-  };
+  }, []);
 
-  const fetchLeaderboard = async () => {
+  const fetchLeaderboard = useCallback(async () => {
+    setLoading(true);
     try {
       const res = await gamificationApi.getLeaderboard(10);
-      setLeaderboard(res.data.data);
+      const list = res?.data?.data ?? [];
+      setLeaderboard(Array.isArray(list) ? list : []);
     } catch (err) {
-      console.error(err);
+      console.error('Failed to fetch leaderboard', err);
+    } finally {
+      setLoading(false);
     }
-  };
-
-  const testTriggerXP = async (actionType) => {
-    try {
-      await gamificationApi.testAwardXP(actionType);
-      await fetchProfile();
-    } catch (err) {
-      console.error('Test trigger failed', err);
-    }
-  };
+  }, []);
 
   return (
-    <GamificationContext.Provider value={{
-      profile, leaderboard, loading, fetchProfile, fetchLeaderboard, testTriggerXP
-    }}>
+    <GamificationContext.Provider
+      value={{
+        profile,
+        leaderboard,
+        loading,
+        fetchProfile,
+        fetchLeaderboard,
+      }}
+    >
       {children}
     </GamificationContext.Provider>
   );

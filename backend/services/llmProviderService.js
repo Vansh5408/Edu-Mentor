@@ -1,8 +1,14 @@
 const Groq = require('groq-sdk');
+const logger = require('../utils/logger');
 
 class LLMProviderService {
     constructor(provider = process.env.AI_PROVIDER || 'mock') {
-        this.provider = provider;
+        if (provider === 'groq' && !process.env.GROQ_API_KEY) {
+            logger.warn('AI_PROVIDER=groq requested without GROQ_API_KEY; falling back to mock provider.');
+            this.provider = 'mock';
+        } else {
+            this.provider = provider;
+        }
         if (this.provider === 'groq') {
             this.groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
         }

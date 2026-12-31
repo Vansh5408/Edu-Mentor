@@ -1,7 +1,7 @@
 const BackupJob = require('../models/BackupJob');
 const BackupSnapshot = require('../models/BackupSnapshot');
 const BackupPolicy = require('../models/BackupPolicy');
-const AuditService = require('./AuditService');
+const AuditService = require('./auditService');
 const crypto = require('crypto');
 
 class BackupEngine {

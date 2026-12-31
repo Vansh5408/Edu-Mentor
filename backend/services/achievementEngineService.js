@@ -1,7 +1,7 @@
-const Badge = require('../models/gamification/Badge');
-const Achievement = require('../models/gamification/Achievement');
-const EngagementEvent = require('../models/gamification/EngagementEvent');
-const UserXP = require('../models/gamification/UserXP');
+const Badge = require('../models/Gamification/Badge');
+const Achievement = require('../models/Gamification/Achievement');
+const EngagementEvent = require('../models/Gamification/EngagementEvent');
+const UserXP = require('../models/Gamification/UserXP');
 
 class AchievementEngineService {
     

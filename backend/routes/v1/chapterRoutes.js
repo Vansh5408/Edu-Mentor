@@ -5,7 +5,7 @@ const asyncWrapper = require('../../utils/asyncWrapper');
 const { verifyToken } = require('../../middlewares/authMiddleware');
 const roleMiddleware = require('../../middlewares/roleMiddleware');
 
-router.get('/:chapterId/topics', verifyToken, asyncWrapper(courseController.getTopicsForChapter));
+router.get('/:chapterId/topics', asyncWrapper(courseController.getTopicsForChapter));
 
 router.post('/:chapterId/topics', verifyToken, roleMiddleware(['Teacher', 'Admin']), asyncWrapper(courseController.createTopic));
 router.put('/:chapterId/topics/:topicId', verifyToken, roleMiddleware(['Teacher', 'Admin']), asyncWrapper(courseController.updateTopic));

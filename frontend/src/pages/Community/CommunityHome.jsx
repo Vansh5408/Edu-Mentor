@@ -10,8 +10,7 @@ const CommunityHome = () => {
 
   useEffect(() => {
     fetchPosts(filters);
-    
-  }, [filters]);
+  }, [filters, fetchPosts]);
 
   const handleTabChange = (tab) => {
     setActiveTab(tab);
@@ -35,7 +34,7 @@ const CommunityHome = () => {
               <FiMessageSquare className="text-blue-500" /> Community Discussions
             </h1>
             <Link 
-              to="/community/ask"
+              to="/student/community/ask"
               className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg font-medium shadow-sm transition-colors"
             >
               <FiPlus /> Ask a Question

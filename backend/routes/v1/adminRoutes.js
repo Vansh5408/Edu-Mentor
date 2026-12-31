@@ -10,7 +10,10 @@ router.use(verifyToken, roleMiddleware(['Admin']));
 router.get('/dashboard', asyncWrapper(adminController.getDashboardStats));
 
 router.get('/users', asyncWrapper(adminController.getUsers));
+router.put('/users/:id/role', asyncWrapper(adminController.updateUserRole));
+router.put('/users/:id/status', asyncWrapper(adminController.updateUserStatus));
 router.put('/users/:id/suspend', asyncWrapper(adminController.suspendUser));
+router.put('/users/:id/activate', asyncWrapper(adminController.activateUser));
 
 router.get('/courses/pending', asyncWrapper(adminController.getPendingCourses));
 router.put('/courses/:id/approve', asyncWrapper(adminController.approveCourse));

@@ -1,16 +1,26 @@
 import React from 'react';
-import { Navigate } from 'react-router-dom';
+import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
+import { hasAllowedRole } from '../../utils/roleUtils';
 
 const RoleGuard = ({ allowedRoles, children }) => {
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
+  const location = useLocation();
 
-  if (!user) {
-    return <Navigate to="/login" replace />;
+  if (loading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-50">
+        <div className="animate-spin rounded-full h-10 w-10 border-2 border-indigo-200 border-t-indigo-600" />
+      </div>
+    );
   }
 
-  if (!allowedRoles.includes(user.role)) {
-    return <div>Unauthorized Access</div>; 
+  if (!user) {
+    return <Navigate to="/login" state={{ from: location }} replace />;
+  }
+
+  if (!hasAllowedRole(user.role, allowedRoles)) {
+    return <Navigate to="/unauthorized" state={{ from: location, requiredRoles: allowedRoles }} replace />;
   }
 
   return children;

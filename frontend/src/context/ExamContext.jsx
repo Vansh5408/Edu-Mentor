@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useCallback } from 'react';
-import api from "../services/apiClient";
+import api from '../services/apiClient';
 
 const ExamContext = createContext(null);
 
@@ -18,9 +18,11 @@ export const ExamProvider = ({ children }) => {
 
   const fetchQuestions = useCallback(async (filters = {}) => {
     setLoading(true);
+    setError(null);
     try {
       const res = await api.get('/questions', { params: filters });
-      setQuestions(res.data.data);
+      const payload = res?.data?.data ?? [];
+      setQuestions(Array.isArray(payload) ? payload : payload.questions || []);
     } catch (err) {
       setError(err.response?.data?.message || 'Error fetching questions');
     } finally {
@@ -28,13 +30,28 @@ export const ExamProvider = ({ children }) => {
     }
   }, []);
 
+  const fetchExams = useCallback(async (filters = {}) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await api.get('/exams', { params: filters });
+      const payload = res?.data?.data ?? [];
+      setExams(Array.isArray(payload) ? payload : payload.exams || []);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Error fetching exams');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
   const generateAIQuestions = async (criteria) => {
     setLoading(true);
+    setError(null);
     try {
       const res = await api.post('/questions/ai-generate', criteria);
-      
-      setQuestions(prev => [...res.data.data, ...prev]);
-      return res.data.data;
+      const list = Array.isArray(res?.data?.data) ? res.data.data : [];
+      setQuestions((prev) => [...list, ...prev]);
+      return list;
     } catch (err) {
       setError(err.response?.data?.message || 'Error generating AI questions');
       throw err;
@@ -45,10 +62,12 @@ export const ExamProvider = ({ children }) => {
 
   const startExam = async (examId) => {
     setLoading(true);
+    setError(null);
     try {
       const res = await api.post(`/exams/${examId}/start`);
-      setCurrentAttempt(res.data.data.attempt);
-      return res.data.data;
+      const data = res?.data?.data ?? {};
+      setCurrentAttempt(data.attempt || data);
+      return data;
     } catch (err) {
       setError(err.response?.data?.message || 'Error starting exam');
       throw err;
@@ -57,12 +76,13 @@ export const ExamProvider = ({ children }) => {
     }
   };
 
-  const submitExam = async (attemptId) => {
+  const submitExam = async (examId, attemptId, answers) => {
     setLoading(true);
+    setError(null);
     try {
-      const res = await api.post(`/exams/${attemptId}/submit`, { attemptId });
+      const res = await api.post(`/exams/${examId}/submit`, { attemptId, answers });
       setCurrentAttempt(null);
-      return res.data.data;
+      return res?.data?.data;
     } catch (err) {
       setError(err.response?.data?.message || 'Error submitting exam');
       throw err;
@@ -78,9 +98,10 @@ export const ExamProvider = ({ children }) => {
     loading,
     error,
     fetchQuestions,
+    fetchExams,
     generateAIQuestions,
     startExam,
-    submitExam
+    submitExam,
   };
 
   return <ExamContext.Provider value={value}>{children}</ExamContext.Provider>;

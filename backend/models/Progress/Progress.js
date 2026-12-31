@@ -6,9 +6,10 @@ const progressSchema = new mongoose.Schema({
   completedLessons: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Lesson' }],
   completionPercentage: { type: Number, default: 0, min: 0, max: 100 },
   lastWatchedLesson: { type: mongoose.Schema.Types.ObjectId, ref: 'Lesson' },
-  totalWatchTime: { type: Number, default: 0 } 
+  totalWatchTime: { type: Number, default: 0 }
 }, { timestamps: true });
 
 progressSchema.index({ studentRef: 1, courseRef: 1 }, { unique: true });
+progressSchema.index({ courseRef: 1, completionPercentage: -1 });
 
 module.exports = mongoose.models.Progress || mongoose.model('Progress', progressSchema);

@@ -1,3 +1,5 @@
+const mongoose = require('mongoose');
+const ParentStudentRelation = require('../../models/Parent/ParentStudentRelation');
 const EventService = require('../../services/Analytics/eventService');
 const AnalyticsEngine = require('../../services/Analytics/analyticsEngine');
 const AIInsightsLayer = require('../../services/Analytics/aiInsightsLayer');
@@ -25,16 +27,32 @@ exports.trackEvent = async (req, res, next) => {
 
 exports.getStudentAnalytics = async (req, res, next) => {
   try {
-    const studentId = req.params.id === 'me' ? req.user.id : req.params.id;
-    
-    
-    if (req.user.role === 'Student' && req.user.id !== studentId) {
+    const requesterId = String(req.user.id || req.user._id);
+    const role = String(req.user.role || '').toLowerCase();
+    const studentId = req.params.id === 'me' ? requesterId : String(req.params.id);
+
+    if (!mongoose.Types.ObjectId.isValid(studentId)) {
+      return res.status(400).json({ success: false, message: 'Invalid student ID' });
+    }
+
+    if (role === 'student' && requesterId !== studentId) {
       return res.status(403).json({ success: false, message: 'Forbidden' });
+    }
+
+    if (role === 'parent') {
+      const relation = await ParentStudentRelation.findOne({
+        parentRef: requesterId,
+        studentRef: studentId,
+        approvalStatus: 'Approved',
+      }).lean();
+      if (!relation) {
+        return res.status(403).json({ success: false, message: 'Forbidden: student is not linked to this parent account' });
+      }
     }
 
     const stats = await AnalyticsEngine.getStudentAnalytics(studentId);
     const insights = await AIInsightsLayer.generateStudentInsights(stats);
-    
+
     res.status(200).json({ success: true, data: { stats, insights } });
   } catch (error) {
     next(error);
@@ -43,9 +61,15 @@ exports.getStudentAnalytics = async (req, res, next) => {
 
 exports.getTeacherAnalytics = async (req, res, next) => {
   try {
-    const teacherId = req.params.id === 'me' ? req.user.id : req.params.id;
-    
-    if (req.user.role === 'Teacher' && req.user.id !== teacherId) {
+    const requesterId = String(req.user.id || req.user._id);
+    const role = String(req.user.role || '').toLowerCase();
+    const teacherId = req.params.id === 'me' ? requesterId : String(req.params.id);
+
+    if (!mongoose.Types.ObjectId.isValid(teacherId)) {
+      return res.status(400).json({ success: false, message: 'Invalid teacher ID' });
+    }
+
+    if (role === 'teacher' && requesterId !== teacherId) {
       return res.status(403).json({ success: false, message: 'Forbidden' });
     }
 

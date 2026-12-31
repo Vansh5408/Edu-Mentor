@@ -1,13 +1,17 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useSearchContext } from '../../context/SearchContext';
 
 const DiscoveryDashboard = () => {
   const { recommendations, fetchRecommendations, loading } = useSearchContext();
-  const [currentNodeId, setCurrentNodeId] = useState('65f1234a56c7d8e9f0123456'); 
+  const [currentNodeId, setCurrentNodeId] = useState('65f1234a56c7d8e9f0123456');
+  const lastFetchedRef = useRef(null);
 
   useEffect(() => {
-    fetchRecommendations(currentNodeId);
-  }, [currentNodeId]);
+    if (lastFetchedRef.current !== currentNodeId) {
+      lastFetchedRef.current = currentNodeId;
+      fetchRecommendations(currentNodeId);
+    }
+  }, [currentNodeId, fetchRecommendations]);
 
   return (
     <div className="p-8 max-w-5xl mx-auto space-y-8">

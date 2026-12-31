@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
 import { useForm } from 'react-hook-form';
-import authService from '../../services/authService';
 import { Link } from 'react-router-dom';
+import { FiArrowLeft, FiCheckCircle, FiMail } from 'react-icons/fi';
+import authService from '../../services/authService';
 import Input from '../../components/Input/Input';
 import Button from '../../components/Button/Button';
+import { extractApiError } from '../../utils/roleUtils';
 
 const ForgotPassword = () => {
   const { register, handleSubmit, formState: { errors } } = useForm();
@@ -16,10 +18,10 @@ const ForgotPassword = () => {
     setIsLoading(true);
     setErrorMsg('');
     try {
-      await authService.forgotPassword(data.email, role);
+      await authService.forgotPassword(data.email.trim(), role);
       setSuccess(true);
     } catch (err) {
-      setErrorMsg(err.response?.data?.message || 'Failed to send reset email');
+      setErrorMsg(extractApiError(err, 'Failed to send reset link. Please try again.'));
     } finally {
       setIsLoading(false);
     }
@@ -27,48 +29,88 @@ const ForgotPassword = () => {
 
   if (success) {
     return (
-      <div className="min-h-screen bg-gray-50 flex flex-col justify-center items-center py-12">
-        <h2 className="text-2xl font-bold text-green-600">Email Sent</h2>
-        <p className="mt-2 text-gray-600">If the email exists, a password reset link has been sent.</p>
-        <Link to="/login" className="mt-4 text-blue-600 hover:underline">Back to Login</Link>
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center px-4 py-12">
+        <div className="max-w-md w-full bg-white rounded-3xl border border-slate-200 shadow-lg p-9 text-center">
+          <div className="w-16 h-16 mx-auto rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mb-5">
+            <FiCheckCircle size={32} />
+          </div>
+          <h2 className="text-2xl font-extrabold text-slate-900 mb-2">Check Your Inbox</h2>
+          <p className="text-sm text-slate-600 mb-7">
+            If an account exists for that email, a password reset link has been sent.
+          </p>
+          <Link
+            to="/login"
+            className="inline-flex w-full justify-center py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm"
+          >
+            Back to Sign In
+          </Link>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col justify-center py-12 sm:px-6 lg:px-8">
-      <div className="sm:mx-auto sm:w-full sm:max-w-md">
-        <h2 className="mt-6 text-center text-3xl font-extrabold text-gray-900">Reset Password</h2>
-      </div>
-      <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
-        <div className="bg-white py-8 px-4 shadow sm:rounded-lg sm:px-10">
-          <form className="space-y-6" onSubmit={handleSubmit(onSubmit)}>
-            
-            <div className="flex justify-center space-x-4 mb-6">
-              {['Student', 'Teacher', 'Admin'].map(r => (
+    <div className="min-h-screen bg-slate-50 flex flex-col justify-center px-4 py-12">
+      <div className="w-full max-w-md mx-auto">
+        <Link
+          to="/login"
+          className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-500 hover:text-indigo-600 mb-6"
+        >
+          <FiArrowLeft size={15} /> Back to Sign In
+        </Link>
+
+        <div className="bg-white py-8 px-6 sm:px-9 shadow-xl shadow-slate-200/50 border border-slate-200 rounded-3xl">
+          <div className="w-12 h-12 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center mb-5">
+            <FiMail size={22} />
+          </div>
+          <h2 className="text-2xl font-extrabold text-slate-900 mb-1.5">Reset Password</h2>
+          <p className="text-sm text-slate-500 mb-6">
+            Enter your account email and role to receive a password reset link.
+          </p>
+
+          <form className="space-y-5" onSubmit={handleSubmit(onSubmit)} noValidate>
+            <div className="grid grid-cols-3 gap-2">
+              {['Student', 'Teacher', 'Admin'].map((r) => (
                 <button
                   type="button"
                   key={r}
                   onClick={() => setRole(r)}
-                  className={`px-3 py-1 rounded-full text-sm font-medium ${role === r ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-600'}`}
+                  className={`px-3 py-2 rounded-xl border text-sm font-bold transition-colors ${
+                    role === r
+                      ? 'bg-indigo-600 text-white border-indigo-600'
+                      : 'bg-slate-50 text-slate-600 border-slate-200 hover:border-indigo-300'
+                  }`}
                 >
                   {r}
                 </button>
               ))}
             </div>
 
-            <Input 
-              label="Email address" 
-              type="email" 
-              {...register('email', { required: 'Email is required' })} 
-              error={errors.email} 
+            <Input
+              label="Email address"
+              type="email"
+              placeholder="you@example.com"
+              {...register('email', {
+                required: 'Email is required',
+                pattern: { value: /^\S+@\S+\.\S+$/, message: 'Enter a valid email address' },
+              })}
+              error={errors.email}
             />
-            {errorMsg && <div className="text-red-500 text-sm text-center">{errorMsg}</div>}
-            <Button type="submit" className="w-full" isLoading={isLoading}>Send Reset Link</Button>
+
+            {errorMsg && (
+              <div role="alert" className="rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700 font-medium">
+                {errorMsg}
+              </div>
+            )}
+
+            <Button
+              type="submit"
+              className="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 font-bold"
+              isLoading={isLoading}
+            >
+              Send Reset Link
+            </Button>
           </form>
-          <div className="mt-6 text-center text-sm">
-            <Link to="/login" className="font-medium text-blue-600 hover:text-blue-500">Back to Login</Link>
-          </div>
         </div>
       </div>
     </div>

@@ -1,8 +1,7 @@
-import { defineConfig } from 'vite'
-import react from '@vitejs/plugin-react'
-import { VitePWA } from 'vite-plugin-pwa'
-import tailwindcss from '@tailwindcss/vite'
-
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+import { VitePWA } from 'vite-plugin-pwa';
+import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig({
   plugins: [
@@ -10,37 +9,23 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: [
-        'favicon.ico',
-        'apple-touch-icon.png',
-        'masked-icon.svg'
-      ],
+      includeAssets: ['favicon.svg', 'icons.svg'],
       manifest: {
         name: 'EduMentor Platform',
         short_name: 'EduMentor',
         description:
-          'Offline-first learning platform for students, teachers, and parents.',
-        theme_color: '#0f172a',
-        background_color: '#0f172a',
+          'Interactive CBSE & ICSE learning and mock test platform for students, teachers, and admins.',
+        theme_color: '#4f46e5',
+        background_color: '#f8fafc',
         display: 'standalone',
         orientation: 'portrait-primary',
         categories: ['education', 'productivity'],
         icons: [
           {
-            src: '/pwa-192x192.png',
-            sizes: '192x192',
-            type: 'image/png'
-          },
-          {
-            src: '/pwa-512x512.png',
-            sizes: '512x512',
-            type: 'image/png'
-          },
-          {
-            src: '/pwa-512x512.png',
-            sizes: '512x512',
-            type: 'image/png',
-            purpose: 'any maskable'
+            src: '/favicon.svg',
+            sizes: 'any',
+            type: 'image/svg+xml',
+            purpose: 'any'
           }
         ]
       },
@@ -58,13 +43,24 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
-          if (id.includes('node_modules/react-dom') || id.includes('node_modules/react/') || id.includes('node_modules/react-router-dom')) {
+          if (
+            id.includes('node_modules/react-dom') ||
+            id.includes('node_modules/react/') ||
+            id.includes('node_modules/react-router-dom')
+          ) {
             return 'vendor';
           }
-          if (id.includes('node_modules/framer-motion') || id.includes('node_modules/lucide-react') || id.includes('node_modules/recharts')) {
+          if (
+            id.includes('node_modules/framer-motion') ||
+            id.includes('node_modules/lucide-react') ||
+            id.includes('node_modules/recharts')
+          ) {
             return 'ui';
           }
-          if (id.includes('node_modules/axios') || id.includes('node_modules/socket.io-client')) {
+          if (
+            id.includes('node_modules/axios') ||
+            id.includes('node_modules/socket.io-client')
+          ) {
             return 'state';
           }
         }
@@ -75,7 +71,13 @@ export default defineConfig({
 
   server: {
     port: 5175,
-    strictPort: false
+    strictPort: false,
+    proxy: {
+      '/api': {
+        target: 'http://127.0.0.1:5000',
+        changeOrigin: true
+      }
+    }
   },
 
   test: {
@@ -93,4 +95,4 @@ export default defineConfig({
       }
     }
   }
-})
+});

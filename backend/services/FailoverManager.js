@@ -1,6 +1,6 @@
 const FailoverConfiguration = require('../models/FailoverConfiguration');
 const SystemHealth = require('../models/SystemHealth');
-const AuditService = require('./AuditService');
+const AuditService = require('./auditService');
 const logger = require('../utils/logger');
 
 class FailoverManager {

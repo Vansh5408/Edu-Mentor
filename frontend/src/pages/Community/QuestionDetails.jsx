@@ -1,9 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { useCommunity } from '../../context/CommunityContext';
 import AnswerCard from '../../components/Community/AnswerCard';
 import AIAnswerCard from '../../components/Community/AIAnswerCard';
-import CommentSection from '../../components/Community/CommentSection';
 import VoteButton from '../../components/Community/VoteButton';
 import { FiMessageCircle, FiCpu, FiLoader, FiCheck } from 'react-icons/fi';
 

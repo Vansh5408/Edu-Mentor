@@ -7,12 +7,10 @@ const PasswordResetToken = require('../models/Tokens/PasswordResetToken');
 const EmailVerificationToken = require('../models/Tokens/EmailVerificationToken');
 const { hashPassword, comparePassword } = require('../utils/passwordHelper');
 const { generateToken, verifyToken } = require('../utils/jwtHelper');
+const { getJwtSecret, getRefreshSecret } = require('../middlewares/authMiddleware');
 const emailService = require('./emailService');
 const crypto = require('crypto');
 const ApiError = require('../utils/ApiError');
-
-const JWT_SECRET = process.env.JWT_SECRET || 'supersecret';
-const JWT_REFRESH_SECRET = process.env.JWT_REFRESH_SECRET || 'superrefreshsecret';
 
 class AuthService {
   _getRepository(role) {
@@ -82,8 +80,8 @@ class AuthService {
     
     await repo.updateById(user._id, { lastLogin: new Date() });
 
-    const accessToken = generateToken({ id: user._id, role: user.role }, JWT_SECRET, '15m');
-    const refreshToken = generateToken({ id: user._id, role: user.role }, JWT_REFRESH_SECRET, '7d');
+    const accessToken = generateToken({ id: user._id, role: user.role }, getJwtSecret(), '15m');
+    const refreshToken = generateToken({ id: user._id, role: user.role }, getRefreshSecret(), '7d');
 
     
     await RefreshToken.create({
@@ -102,7 +100,7 @@ class AuthService {
 
   async refreshTokens(oldRefreshToken) {
     try {
-      const decoded = verifyToken(oldRefreshToken, JWT_REFRESH_SECRET);
+      const decoded = verifyToken(oldRefreshToken, getRefreshSecret());
       const tokenDoc = await RefreshToken.findOne({ token: oldRefreshToken });
       if (!tokenDoc) {
         throw new ApiError(401, 'Refresh token not found or invalidated');
@@ -110,8 +108,8 @@ class AuthService {
 
       await RefreshToken.findByIdAndDelete(tokenDoc._id);
 
-      const accessToken = generateToken({ id: decoded.id, role: decoded.role }, JWT_SECRET, '15m');
-      const newRefreshToken = generateToken({ id: decoded.id, role: decoded.role }, JWT_REFRESH_SECRET, '7d');
+      const accessToken = generateToken({ id: decoded.id, role: decoded.role }, getJwtSecret(), '15m');
+      const newRefreshToken = generateToken({ id: decoded.id, role: decoded.role }, getRefreshSecret(), '7d');
 
       await RefreshToken.create({
         token: newRefreshToken,

@@ -1,9 +1,9 @@
-const UserXP = require('../models/gamification/UserXP');
-const Achievement = require('../models/gamification/Achievement');
-const Challenge = require('../models/gamification/Challenge');
-const Reward = require('../models/gamification/Reward');
-const RewardTransaction = require('../models/gamification/RewardTransaction');
-const LearningStreak = require('../models/gamification/LearningStreak');
+const UserXP = require('../models/Gamification/UserXP');
+const Achievement = require('../models/Gamification/Achievement');
+const Challenge = require('../models/Gamification/Challenge');
+const Reward = require('../models/Gamification/Reward');
+const RewardTransaction = require('../models/Gamification/RewardTransaction');
+const LearningStreak = require('../models/Gamification/LearningStreak');
 const rewardEngine = require('../services/rewardEngineService');
 const leaderboardService = require('../services/leaderboardService');
 

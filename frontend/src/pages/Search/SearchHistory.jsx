@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { useSearch } from '../../context/SearchContext';
 import { FiClock, FiTrash2, FiSearch } from 'react-icons/fi';
 import { useNavigate } from 'react-router-dom';
@@ -10,7 +10,7 @@ const SearchHistory = () => {
   const handleHistoryClick = (query) => {
     setQuery(query);
     performSearch(query);
-    navigate(`/search?q=${encodeURIComponent(query)}`);
+    navigate(`/student/search?q=${encodeURIComponent(query)}`);
   };
 
   return (

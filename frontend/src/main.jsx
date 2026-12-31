@@ -1,44 +1,85 @@
-import { StrictMode } from 'react'
-import { createRoot } from 'react-dom/client'
-import * as Sentry from "@sentry/react";
-import './index.css'
-import App from './App.jsx'
-import './i18n/config'
+import React, { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import * as Sentry from '@sentry/react';
+import './index.css';
+import App from './App.jsx';
+import './i18n/config';
 
-if (import.meta.env.VITE_SENTRY_DSN) {
+const sentryDsn = import.meta.env.VITE_SENTRY_DSN;
+if (sentryDsn && sentryDsn !== 'your_sentry_dsn_here' && sentryDsn.startsWith('http')) {
   Sentry.init({
-    dsn: import.meta.env.VITE_SENTRY_DSN,
+    dsn: sentryDsn,
     integrations: [
       Sentry.browserTracingIntegration(),
       Sentry.replayIntegration(),
     ],
-    tracesSampleRate: 1.0,
-    tracePropagationTargets: ["localhost", /^https:\/\/yourserver\.io\/api/],
-    replaysSessionSampleRate: 0.1,
+    tracesSampleRate: 0.2,
+    tracePropagationTargets: ['localhost', /^https:\/\/yourserver\.io\/api/],
+    replaysSessionSampleRate: 0.05,
     replaysOnErrorSampleRate: 1.0,
   });
 }
 
-window.onerror = function(message, source, lineno, colno, error) {
-  const errorDiv = document.createElement('div');
-  errorDiv.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:red;color:white;z-index:9999;padding:20px;font-family:monospace;white-space:pre-wrap;overflow:auto;';
-  errorDiv.textContent = `ERROR:\n${message}\n\nSTACK:\n${error?.stack || ''}\n\nSOURCE: ${source}:${lineno}:${colno}`;
-  document.body.appendChild(errorDiv);
-};
+class ErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false, error: null };
+  }
 
-window.addEventListener("unhandledrejection", (event) => {
-  const errorDiv = document.createElement('div');
-  errorDiv.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:darkred;color:white;z-index:9999;padding:20px;font-family:monospace;white-space:pre-wrap;overflow:auto;';
-  errorDiv.textContent = `PROMISE REJECTION:\n${event.reason?.message || event.reason}\n\nSTACK:\n${event.reason?.stack || ''}`;
-  document.body.appendChild(errorDiv);
+  static getDerivedStateFromError(error) {
+    return { hasError: true, error };
+  }
+
+  componentDidCatch(error, errorInfo) {
+    console.error('Unhandled UI error:', error, errorInfo);
+    if (sentryDsn && sentryDsn.startsWith('http')) {
+      Sentry.captureException(error, { extra: errorInfo });
+    }
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-screen bg-slate-50 flex items-center justify-center px-4">
+          <div className="max-w-md w-full bg-white rounded-2xl shadow-lg border border-slate-200 p-8 text-center">
+            <div className="w-14 h-14 mx-auto rounded-2xl bg-red-50 text-red-600 flex items-center justify-center text-2xl font-bold mb-4">
+              !
+            </div>
+            <h1 className="text-2xl font-bold text-slate-900 mb-2">Something went wrong</h1>
+            <p className="text-slate-600 text-sm mb-6">
+              An unexpected error occurred while rendering this page. Please reload or return home.
+            </p>
+            <div className="flex flex-col sm:flex-row gap-3 justify-center">
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className="px-5 py-2.5 rounded-xl bg-indigo-600 text-white font-semibold text-sm hover:bg-indigo-700 transition-colors"
+              >
+                Reload Page
+              </button>
+              <a
+                href="/"
+                className="px-5 py-2.5 rounded-xl bg-slate-100 text-slate-800 font-semibold text-sm hover:bg-slate-200 transition-colors"
+              >
+                Back to Home
+              </a>
+            </div>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+window.addEventListener('unhandledrejection', (event) => {
+  console.error('Unhandled promise rejection:', event.reason);
 });
 
-try {
-  createRoot(document.getElementById('root')).render(
-    <StrictMode>
+createRoot(document.getElementById('root')).render(
+  <StrictMode>
+    <ErrorBoundary>
       <App />
-    </StrictMode>,
-  );
-} catch (err) {
-  window.onerror(err.message, '', 0, 0, err);
-}
+    </ErrorBoundary>
+  </StrictMode>,
+);

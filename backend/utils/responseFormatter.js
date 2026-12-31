@@ -3,7 +3,7 @@ const formatResponse = (res, statusCode, success, message, data = null) => {
     success,
     message,
   };
-  if (data !== null) {
+  if (data !== null && data !== undefined) {
     response.data = data;
   }
   return res.status(statusCode).json(response);
@@ -11,7 +11,7 @@ const formatResponse = (res, statusCode, success, message, data = null) => {
 
 formatResponse.success = (message, data = null) => {
   const response = { success: true, message };
-  if (data !== null) {
+  if (data !== null && data !== undefined) {
     response.data = data;
   }
   return response;
@@ -19,7 +19,7 @@ formatResponse.success = (message, data = null) => {
 
 formatResponse.error = (message, data = null) => {
   const response = { success: false, message };
-  if (data !== null) {
+  if (data !== null && data !== undefined) {
     response.data = data;
   }
   return response;

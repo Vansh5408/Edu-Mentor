@@ -1,50 +1,61 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
 import { FiEdit2, FiAward } from 'react-icons/fi';
 import { useAuth } from '../../../contexts/AuthContext';
 import Button from '../../../components/Button/Button';
 
-const ProfileCard = () => {
+const ProfileCard = ({ stats }) => {
   const { user } = useAuth();
+  const displayName = user?.fullName || user?.name || 'Student';
+  const board = user?.board || 'CBSE / ICSE';
+  const cls = user?.classLevel || user?.class ? `Class ${user.classLevel || user.class}` : 'All Classes';
 
   return (
-    <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-      <div className="h-24 bg-gradient-to-r from-blue-500 to-indigo-600 relative">
-        <button className="absolute top-3 right-3 bg-white/20 hover:bg-white/30 p-2 rounded-full text-white transition-colors">
-          <FiEdit2 size={16} />
-        </button>
+    <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+      <div className="h-22 bg-gradient-to-r from-indigo-600 via-purple-600 to-indigo-700 relative">
+        <Link
+          to="/student/settings"
+          className="absolute top-3 right-3 bg-white/20 hover:bg-white/30 p-2 rounded-full text-white transition-colors"
+          title="Settings"
+          aria-label="Settings"
+        >
+          <FiEdit2 size={15} />
+        </Link>
       </div>
-      
+
       <div className="px-6 pb-6 text-center relative">
-        <div className="w-20 h-20 bg-white rounded-full mx-auto -mt-10 mb-3 p-1 shadow-md">
-          <div className="w-full h-full bg-blue-100 text-blue-700 rounded-full flex items-center justify-center text-3xl font-bold overflow-hidden">
+        <div className="w-18 h-18 bg-white rounded-full mx-auto -mt-9 mb-3 p-1 shadow-md">
+          <div className="w-full h-full bg-indigo-100 text-indigo-700 rounded-full flex items-center justify-center text-2xl font-black overflow-hidden">
             {user?.profileImage ? (
-              <img src={user.profileImage} alt={user.fullName} className="w-full h-full object-cover" />
+              <img src={user.profileImage} alt={displayName} className="w-full h-full object-cover" />
             ) : (
-              (user?.fullName?.charAt(0) || 'S').toUpperCase()
+              displayName.charAt(0).toUpperCase()
             )}
           </div>
         </div>
-        
-        <h3 className="text-xl font-bold text-gray-900">{user?.fullName || 'Student Name'}</h3>
-        <p className="text-gray-500 text-sm mb-4">Class 10 • Science Stream</p>
-        
-        <div className="flex justify-center items-center gap-2 bg-yellow-50 text-yellow-700 py-2 rounded-lg font-medium text-sm mb-6">
-          <FiAward className="text-lg" />
-          Gold Learner Badge
+
+        <h3 className="text-lg font-extrabold text-slate-900">{displayName}</h3>
+        <p className="text-slate-500 text-xs font-medium mb-4">{cls} • {board}</p>
+
+        <div className="flex justify-center items-center gap-2 bg-amber-50 text-amber-700 py-2 px-3 rounded-xl font-semibold text-xs mb-5 border border-amber-100">
+          <FiAward className="text-base" />
+          {stats?.completedQuizzes > 0 ? `${stats.completedQuizzes} Tests Completed` : 'Active Learner'}
         </div>
-        
-        <div className="grid grid-cols-2 gap-4 border-t border-gray-100 pt-6">
+
+        <div className="grid grid-cols-2 gap-4 border-t border-slate-100 pt-4">
           <div>
-            <p className="text-gray-500 text-xs uppercase tracking-wider font-bold mb-1">Total XP</p>
-            <p className="text-lg font-bold text-gray-900">2,450</p>
+            <p className="text-slate-400 text-[10px] uppercase tracking-wider font-bold mb-1">Avg Score</p>
+            <p className="text-lg font-black text-slate-900">{Math.round(Number(stats?.averageScore || 0))}%</p>
           </div>
           <div>
-            <p className="text-gray-500 text-xs uppercase tracking-wider font-bold mb-1">Rank</p>
-            <p className="text-lg font-bold text-gray-900">#14</p>
+            <p className="text-slate-400 text-[10px] uppercase tracking-wider font-bold mb-1">Streak</p>
+            <p className="text-lg font-black text-slate-900">{stats?.currentStreak ?? 0}d</p>
           </div>
         </div>
-        
-        <Button variant="secondary" className="w-full mt-6 text-sm">View Full Profile</Button>
+
+        <Link to="/student/progress" className="block mt-5">
+          <Button variant="secondary" className="w-full text-sm">View Full Analytics</Button>
+        </Link>
       </div>
     </div>
   );
