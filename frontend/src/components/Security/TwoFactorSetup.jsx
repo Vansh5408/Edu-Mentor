@@ -13,8 +13,8 @@ const TwoFactorSetup = () => {
   const initiateSetup = async () => {
     try {
       const res = await api.post('/security/2fa/setup');
-      setQrCode(res.data.data.qrCodeUrl);
-      setSecret(res.data.data.secret);
+      setQrCode(res?.data?.data?.qrCodeUrl || '');
+      setSecret(res?.data?.data?.secret || '');
       setStep('setup');
     } catch (err) {
       setError('Failed to initiate 2FA setup');

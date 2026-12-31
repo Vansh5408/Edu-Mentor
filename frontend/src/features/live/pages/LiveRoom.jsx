@@ -13,8 +13,8 @@ const LiveRoom = ({ role }) => {
     const fetchClass = async () => {
       try {
         const res = await liveClassApi.getLiveClassDetails(id);
-        setMeetingUrl(res.data.data.meetingUrl);
-        setTitle(res.data.data.title);
+        setMeetingUrl(res?.data?.data?.meetingUrl || '');
+        setTitle(res?.data?.data?.title || '');
       } catch (err) {
         alert('Could not fetch meeting details');
       }

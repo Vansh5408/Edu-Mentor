@@ -1,9 +1,15 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useCallback } from 'react';
 import * as paymentAPI from '../services/Payment/paymentService';
 
 const PaymentContext = createContext();
 
 export const usePayment = () => useContext(PaymentContext);
+
+const toArray = (res) => {
+  if (Array.isArray(res?.data)) return res.data;
+  if (Array.isArray(res)) return res;
+  return [];
+};
 
 export const PaymentProvider = ({ children }) => {
   const [products, setProducts] = useState([]);
@@ -14,32 +20,34 @@ export const PaymentProvider = ({ children }) => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
-  const fetchProducts = async () => {
+  const fetchProducts = useCallback(async () => {
     setLoading(true);
+    setError(null);
     try {
       const res = await paymentAPI.getProducts();
-      setProducts(res.data);
-    } catch (err) {
+      setProducts(toArray(res));
+    } catch {
       setError('Failed to fetch products');
+      setProducts([]);
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  const fetchUserData = async () => {
+  const fetchUserData = useCallback(async () => {
     try {
       const [ordRes, subRes, invRes] = await Promise.all([
         paymentAPI.getUserOrders(),
         paymentAPI.getSubscriptions(),
         paymentAPI.getInvoices()
       ]);
-      setOrders(ordRes.data);
-      setSubscriptions(subRes.data);
-      setInvoices(invRes.data);
+      setOrders(toArray(ordRes));
+      setSubscriptions(toArray(subRes));
+      setInvoices(toArray(invRes));
     } catch (err) {
       console.error('Failed to fetch user billing data', err);
     }
-  };
+  }, []);
 
   const addToCart = (product) => {
     if (!cart.find(p => p._id === product._id)) {

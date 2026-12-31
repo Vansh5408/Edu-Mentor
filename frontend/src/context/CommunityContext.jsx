@@ -17,12 +17,24 @@ export const CommunityProvider = ({ children }) => {
 
   const fetchPosts = useCallback(async (currentFilters = filters, page = 1) => {
     setLoading(true);
+    setError(null);
     try {
       const res = await communityAPI.getPosts({ ...currentFilters, page, limit: pagination.limit });
-      setPosts(res.data.posts);
-      setPagination(res.data.pagination);
+      const payload = res?.data;
+      const list = Array.isArray(payload?.posts)
+        ? payload.posts
+        : Array.isArray(payload)
+          ? payload
+          : Array.isArray(res)
+            ? res
+            : [];
+      setPosts(list);
+      if (payload?.pagination) {
+        setPagination(payload.pagination);
+      }
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to fetch posts');
+      setPosts([]);
     } finally {
       setLoading(false);
     }
@@ -30,11 +42,14 @@ export const CommunityProvider = ({ children }) => {
 
   const fetchPostDetails = useCallback(async (id) => {
     setLoading(true);
+    setError(null);
     try {
       const res = await communityAPI.getPostDetails(id);
-      setCurrentPost(res.data);
+      const payload = res?.data ?? res;
+      setCurrentPost(payload && payload.post ? payload : null);
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to fetch post details');
+      setCurrentPost(null);
     } finally {
       setLoading(false);
     }

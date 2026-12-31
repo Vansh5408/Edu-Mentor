@@ -1,6 +1,8 @@
 import React from 'react';
 import AppRouter from './routes';
 import { AuthProvider } from './contexts/AuthContext';
+import { CourseProvider } from './contexts/CourseContext';
+import { OfflineProvider } from './context/OfflineContext';
 import { SecurityProvider } from './context/SecurityContext';
 import { ChatProvider } from './context/ChatContext';
 import { CMSProvider } from './context/CMSContext';
@@ -33,7 +35,9 @@ function App() {
   return (
     <TenantProvider>
       <AuthProvider>
-        <SecurityProvider>
+        <CourseProvider>
+          <OfflineProvider>
+            <SecurityProvider>
           <ChatProvider>
             <CMSProvider>
               <ExamProvider>
@@ -83,7 +87,9 @@ function App() {
               </ExamProvider>
             </CMSProvider>
           </ChatProvider>
-        </SecurityProvider>
+            </SecurityProvider>
+          </OfflineProvider>
+        </CourseProvider>
       </AuthProvider>
     </TenantProvider>
   );

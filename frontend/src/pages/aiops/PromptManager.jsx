@@ -43,7 +43,7 @@ const PromptManager = () => {
           </div>
           <div className="mt-4 flex items-center text-sm text-gray-500">
             <span className="bg-yellow-100 text-yellow-800 px-2 py-1 rounded text-xs mr-2">Tip</span>
-            Use <code className="mx-1 bg-gray-100 px-1 rounded">{{variable}}</code> syntax for dynamic injection.
+            Use <code className="mx-1 bg-gray-100 px-1 rounded">{'{{variable}}'}</code> syntax for dynamic injection.
           </div>
         </div>
       </div>

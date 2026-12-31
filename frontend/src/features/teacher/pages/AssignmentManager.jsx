@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { FiPlus, FiCheckSquare } from 'react-icons/fi';
-import { useAssignments } from '../contexts/AssignmentContext';
+import { useAssignments } from '../../assignments/contexts/AssignmentContext';
 import { assignmentApi } from '../services/assignmentApi';
 import { courseApi } from '../../../services/courseApi';
 

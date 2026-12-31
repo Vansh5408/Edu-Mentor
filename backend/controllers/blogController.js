@@ -1,8 +1,46 @@
 const BlogPost = require('../models/BlogPost');
 const BlogCategory = require('../models/BlogCategory');
 const BlogTag = require('../models/BlogTag');
+const Author = require('../models/Author');
+const Admin = require('../models/Admin/Admin');
+const Teacher = require('../models/Teacher/Teacher');
 const logger = require('../utils/logger');
 const { NotFoundError, BadRequestError } = require('../utils/AppError');
+
+const hydrateAuthorUsers = async (posts) => {
+  const list = Array.isArray(posts) ? posts : [posts];
+  const userIds = [
+    ...new Set(
+      list
+        .map((p) => p && p.author && p.author.user)
+        .filter(Boolean)
+        .map((id) => id.toString())
+    ),
+  ];
+  if (userIds.length === 0) return posts;
+
+  const [admins, teachers] = await Promise.all([
+    Admin.find({ _id: { $in: userIds } }).select('fullName name profileImage').lean(),
+    Teacher.find({ _id: { $in: userIds } }).select('fullName name profileImage').lean(),
+  ]);
+  const userMap = new Map([...admins, ...teachers].map((u) => [u._id.toString(), u]));
+
+  for (const p of list) {
+    if (p && p.author && p.author.user) {
+      const uid = p.author.user.toString();
+      const matched = userMap.get(uid);
+      if (matched) {
+        p.author.user = {
+          _id: matched._id,
+          name: matched.name || matched.fullName,
+          fullName: matched.fullName || matched.name,
+          profileImage: matched.profileImage || null,
+        };
+      }
+    }
+  }
+  return posts;
+};
 
 exports.createPost = async (req, res, next) => {
   try {
@@ -11,7 +49,6 @@ exports.createPost = async (req, res, next) => {
     
     const author = req.user.authorId || req.user.id; 
     
-    const Author = require('../models/Author');
     let authorDoc = await Author.findOne({ user: req.user.id });
     if (!authorDoc) {
        authorDoc = await Author.create({ user: req.user.id });
@@ -62,14 +99,13 @@ exports.getPosts = async (req, res, next) => {
     const posts = await BlogPost.find(query)
       .populate('category', 'name slug')
       .populate('tags', 'name slug')
-      .populate({
-        path: 'author',
-        populate: { path: 'user', select: 'firstName lastName profilePicture' }
-      })
+      .populate('author')
       .sort({ publishedAt: -1, createdAt: -1 })
       .limit(limit * 1)
       .skip((page - 1) * limit)
-      .exec();
+      .lean();
+
+    await hydrateAuthorUsers(posts);
 
     const count = await BlogPost.countDocuments(query);
 
@@ -90,10 +126,7 @@ exports.getPostBySlug = async (req, res, next) => {
     const post = await BlogPost.findOne({ slug: req.params.slug })
       .populate('category', 'name slug')
       .populate('tags', 'name slug')
-      .populate({
-        path: 'author',
-        populate: { path: 'user', select: 'firstName lastName profilePicture' }
-      });
+      .populate('author');
 
     if (!post) {
       throw new NotFoundError('Blog post not found');
@@ -103,7 +136,10 @@ exports.getPostBySlug = async (req, res, next) => {
     post.views += 1;
     await post.save();
 
-    res.status(200).json({ success: true, data: post });
+    const serialized = post.toObject();
+    await hydrateAuthorUsers(serialized);
+
+    res.status(200).json({ success: true, data: serialized });
   } catch (error) {
     logger.error(`Error fetching blog post ${req.params.slug}:`, error);
     next(error);

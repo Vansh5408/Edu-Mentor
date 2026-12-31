@@ -25,7 +25,7 @@ const Leaderboard = () => {
               </div>
               
               <div className="w-14 h-14 rounded-full bg-gradient-to-tr from-blue-100 to-blue-50 flex items-center justify-center font-bold text-blue-600 text-xl overflow-hidden shadow-inner">
-                {student.student?.profilePicture ? <img src={student.student.profilePicture} alt="Profile" className="w-full h-full object-cover" /> : student.student?.name.charAt(0)}
+                {student.student?.profilePicture ? <img src={student.student.profilePicture} alt="Profile" className="w-full h-full object-cover" /> : (student.student?.name?.charAt(0) || '?')}
               </div>
               
               <div className="flex-1">
@@ -34,7 +34,7 @@ const Leaderboard = () => {
               </div>
               
               <div className="text-right">
-                <p className="text-2xl font-black text-blue-600">{student.totalXP.toLocaleString()}</p>
+                <p className="text-2xl font-black text-blue-600">{(student.totalXP ?? 0).toLocaleString()}</p>
                 <p className="text-xs font-bold text-gray-400 tracking-widest uppercase">XP</p>
               </div>
             </div>

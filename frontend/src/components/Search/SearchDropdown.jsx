@@ -12,7 +12,7 @@ const SearchDropdown = ({ onSelect }) => {
     setQuery(text);
     performSearch(text);
     onSelect();
-    navigate(`/search?q=${encodeURIComponent(text)}`);
+    navigate(`/student/search?q=${encodeURIComponent(text)}`);
   };
 
   
@@ -49,19 +49,22 @@ const SearchDropdown = ({ onSelect }) => {
         {searchHistory.length > 0 ? (
           <ul>
             {searchHistory.map((item, idx) => (
-              <li key={item._id || idx}>
+              <li key={item._id || idx} className="group flex items-center gap-1 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors">
                 <button
+                  type="button"
                   onClick={() => handleItemClick(item.query)}
-                  className="w-full flex items-center gap-3 px-3 py-2 text-left text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 rounded-lg transition-colors"
+                  className="flex-1 flex items-center gap-3 px-3 py-2 text-left text-sm text-gray-700 dark:text-gray-300"
                 >
-                  <FiClock className="text-gray-400" />
+                  <FiClock className="text-gray-400 shrink-0" />
                   <span className="truncate flex-1">{item.query}</span>
-                  <button 
-                    onClick={(e) => { e.stopPropagation(); clearHistory(item._id); }}
-                    className="opacity-0 group-hover:opacity-100 p-1 hover:bg-gray-200 dark:hover:bg-gray-600 rounded"
-                  >
-                    <FiArrowRight className="text-gray-400" />
-                  </button>
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => { e.stopPropagation(); clearHistory(item._id); }}
+                  aria-label="Remove recent search"
+                  className="opacity-0 group-hover:opacity-100 p-2 mr-1 hover:bg-gray-200 dark:hover:bg-gray-600 rounded"
+                >
+                  <FiArrowRight className="text-gray-400" />
                 </button>
               </li>
             ))}

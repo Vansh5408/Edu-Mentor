@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useCallback } from 'react';
 import { aiopsApi } from '../services/aiopsApi';
 
 const AIOpsContext = createContext();
@@ -13,44 +13,44 @@ export const AIOpsProvider = ({ children }) => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
-  const fetchDashboard = async () => {
+  const fetchDashboard = useCallback(async () => {
     try {
       setLoading(true);
       const res = await aiopsApi.getDashboard();
-      setDashboardMetrics(res.data);
+      setDashboardMetrics(res?.data ?? null);
     } catch (err) {
       setError(err.message || 'Failed to load AIOps dashboard');
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  const fetchServices = async () => {
+  const fetchServices = useCallback(async () => {
     try {
       const res = await aiopsApi.getServices();
-      setServices(res.data || []);
+      setServices(Array.isArray(res?.data) ? res.data : []);
     } catch (err) {
       console.error(err);
     }
-  };
+  }, []);
 
-  const fetchUsage = async () => {
+  const fetchUsage = useCallback(async () => {
     try {
       const res = await aiopsApi.getUsageMetrics();
-      setUsageMetrics(res.data || []);
+      setUsageMetrics(Array.isArray(res?.data) ? res.data : []);
     } catch (err) {
       console.error(err);
     }
-  };
+  }, []);
 
-  const fetchEvaluations = async () => {
+  const fetchEvaluations = useCallback(async () => {
     try {
       const res = await aiopsApi.getEvaluations();
-      setEvaluations(res.data || []);
+      setEvaluations(Array.isArray(res?.data) ? res.data : []);
     } catch (err) {
       console.error(err);
     }
-  };
+  }, []);
 
   return (
     <AIOpsContext.Provider value={{

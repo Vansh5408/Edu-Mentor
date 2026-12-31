@@ -469,7 +469,7 @@ const router = createBrowserRouter([
 
           
           { path: 'rewards', element: <Suspense fallback={<LoadingFallback />}><RewardsDashboard /></Suspense> },
-          { path: 'leaderboard', element: <Suspense fallback={<LoadingFallback />}><Leaderboard /></Suspense> },
+          { path: 'leaderboard', element: <GamificationWrapper><Suspense fallback={<LoadingFallback />}><Leaderboard /></Suspense></GamificationWrapper> },
 
           
           { path: 'search', element: <Suspense fallback={<LoadingFallback />}><SearchResults /></Suspense> },
@@ -716,7 +716,7 @@ const router = createBrowserRouter([
     children: [
       { path: 'dashboard', element: <Suspense fallback={<LoadingFallback />}><GamificationDashboard /></Suspense> },
       { path: 'achievements', element: <Suspense fallback={<LoadingFallback />}><AchievementCenter /></Suspense> },
-      { path: 'leaderboard', element: <Suspense fallback={<LoadingFallback />}><Leaderboard /></Suspense> },
+      { path: 'leaderboard', element: <GamificationWrapper><Suspense fallback={<LoadingFallback />}><Leaderboard /></Suspense></GamificationWrapper> },
       { path: 'challenges', element: <Suspense fallback={<LoadingFallback />}><ChallengeCenter /></Suspense> },
       { path: 'rewards', element: <Suspense fallback={<LoadingFallback />}><RewardMarketplace /></Suspense> }
     ]

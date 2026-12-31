@@ -12,8 +12,8 @@ const IntegrationMarketplace = () => {
   useEffect(() => {
     const fetchPlugins = async () => {
       try {
-        const response = await api.get('/api/v1/integrations/marketplace');
-        setPlugins(response.data.data);
+        const response = await api.get('/integrations/marketplace');
+        setPlugins(Array.isArray(response?.data?.data) ? response.data.data : []);
       } catch (error) {
         console.error('Failed to load marketplace plugins', error);
       } finally {

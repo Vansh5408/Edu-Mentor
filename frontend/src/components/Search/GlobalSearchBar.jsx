@@ -25,7 +25,7 @@ const GlobalSearchBar = () => {
     if (query.trim()) {
       setIsFocused(false);
       performSearch(query);
-      navigate(`/search?q=${encodeURIComponent(query)}`);
+      navigate(`/student/search?q=${encodeURIComponent(query)}`);
     }
   };
 

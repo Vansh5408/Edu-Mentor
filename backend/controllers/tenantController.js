@@ -98,7 +98,7 @@ exports.updateTenantSettings = async (req, res, next) => {
     const settings = await TenantSettings.findOneAndUpdate(
       { tenantId: req.tenant._id },
       req.body,
-      { new: true, runValidators: true, upsert: true }
+      { returnDocument: 'after', runValidators: true, upsert: true }
     );
     res.status(200).json({ success: true, data: settings });
   } catch (error) {
@@ -115,7 +115,7 @@ exports.updateTenantTheme = async (req, res, next) => {
     const theme = await TenantTheme.findOneAndUpdate(
       { tenantId: req.tenant._id },
       req.body,
-      { new: true, runValidators: true, upsert: true }
+      { returnDocument: 'after', runValidators: true, upsert: true }
     );
     res.status(200).json({ success: true, data: theme });
   } catch (error) {
@@ -130,18 +130,21 @@ exports.configureDomain = async (req, res, next) => {
     if (!req.tenant) {
       throw new BadRequestError('Tenant context missing');
     }
-    
-    
-    const existing = await TenantDomain.findOne({ domain });
+    if (typeof domain !== 'string' || !domain.trim()) {
+      throw new BadRequestError('Domain is required');
+    }
+
+    const normalizedDomain = domain.trim().toLowerCase();
+    const existing = await TenantDomain.findOne({ domain: normalizedDomain });
     if (existing && existing.tenantId.toString() !== req.tenant._id.toString()) {
-        throw new BadRequestError('Domain is already in use');
+      throw new BadRequestError('Domain is already in use');
     }
 
     const tenantDomain = await TenantDomain.create({
-        tenantId: req.tenant._id,
-        domain: domain.toLowerCase(),
-        isCustom: isCustom || false,
-        isPrimary: true 
+      tenantId: req.tenant._id,
+      domain: normalizedDomain,
+      isCustom: isCustom || false,
+      isPrimary: true,
     });
 
     res.status(201).json({ success: true, data: tenantDomain });
@@ -152,33 +155,28 @@ exports.configureDomain = async (req, res, next) => {
 };
 
 exports.getTenantDashboard = async (req, res, next) => {
+  try {
+    const Student = require('../models/Student/Student');
+    const Teacher = require('../models/Teacher/Teacher');
+    const Course = require('../models/Course/Course');
+
+    const stats = {
+      studentCount: 0,
+      teacherCount: 0,
+      courseCount: 0,
+    };
+
     try {
-        
-        
-        
-        
-        
-        const User = require('../models/Student/Student'); 
-        const Course = require('../models/Course/Course'); 
-        
-        
-        let stats = {
-            studentCount: 0,
-            teacherCount: 0,
-            courseCount: 0
-        };
-
-        try {
-            stats.studentCount = await User.countDocuments({ role: 'Student' });
-            stats.teacherCount = await User.countDocuments({ role: 'Teacher' });
-            stats.courseCount = await Course.countDocuments({});
-        } catch (err) {
-            logger.warn('Failed to fetch dashboard stats, models might not have tenant plugin applied yet.', err);
-        }
-
-        res.status(200).json({ success: true, data: stats });
-    } catch (error) {
-        logger.error('Error fetching tenant dashboard:', error);
-        next(error);
+      stats.studentCount = await Student.countDocuments({ role: 'Student' });
+      stats.teacherCount = await Teacher.countDocuments({ role: 'Teacher' });
+      stats.courseCount = await Course.countDocuments({});
+    } catch (err) {
+      logger.warn('Failed to fetch dashboard stats, models might not have tenant plugin applied yet.', err);
     }
-}
+
+    res.status(200).json({ success: true, data: stats });
+  } catch (error) {
+    logger.error('Error fetching tenant dashboard:', error);
+    next(error);
+  }
+};

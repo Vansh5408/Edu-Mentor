@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
+import React, { createContext, useContext, useState, useCallback } from 'react';
 import api from "../services/apiClient";
 
 const CommunicationContext = createContext(null);
@@ -59,13 +59,6 @@ export const CommunicationProvider = ({ children }) => {
       return res.data.data;
     } catch (err) { setError(err.message); throw err; }
   };
-
-  
-  useEffect(() => {
-    console.log('[Socket] Connecting to Real-Time Communication Server...');
-    
-    return () => console.log('[Socket] Disconnecting...');
-  }, []);
 
   const value = {
     conversations, activeConversation, messages, activeMeeting, participants,

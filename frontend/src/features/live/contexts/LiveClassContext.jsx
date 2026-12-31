@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState } from 'react';
+import React, { createContext, useContext, useState, useCallback } from 'react';
 import { liveClassApi } from '../services/liveClassApi';
 
 const LiveClassContext = createContext(null);
@@ -7,27 +7,26 @@ export const LiveClassProvider = ({ children }) => {
   const [classes, setClasses] = useState([]);
   const [loading, setLoading] = useState(false);
 
-  const fetchClasses = async () => {
+  const fetchClasses = useCallback(async () => {
     setLoading(true);
     try {
       const res = await liveClassApi.getLiveClasses();
-      setClasses(res.data.data);
+      setClasses(Array.isArray(res?.data?.data) ? res.data.data : []);
     } catch (err) {
       console.error(err);
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  const createClass = async (data) => {
-    try {
-      const res = await liveClassApi.createLiveClass(data);
-      setClasses(prev => [...prev, res.data.data]);
-      return res.data.data;
-    } catch (err) {
-      throw err;
+  const createClass = useCallback(async (data) => {
+    const res = await liveClassApi.createLiveClass(data);
+    const created = res?.data?.data;
+    if (created) {
+      setClasses(prev => [...prev, created]);
     }
-  };
+    return created;
+  }, []);
 
   return (
     <LiveClassContext.Provider value={{

@@ -12,10 +12,7 @@ const generateCertificate = async (studentId, courseId) => {
   const existing = await Certificate.findOne({ studentRef: studentId, courseRef: courseId, status: 'Valid' });
   if (existing) throw new AppError('Certificate already exists for this course', 400);
 
-  const course = await Course.findById(courseId).populate('instructor');
-  
-  const mongoose = require('mongoose');
-  const User = mongoose.model('User');
+  const course = await Course.findById(courseId).populate('teacherRef');
   const student = await User.findById(studentId);
 
   if (!course || !student) throw new AppError('Student or Course not found', 404);
@@ -83,7 +80,7 @@ const verifyCertificate = async (identifier, reqInfo = {}) => {
 };
 
 const revokeCertificate = async (certId) => {
-  const cert = await Certificate.findByIdAndUpdate(certId, { status: 'Revoked' }, { new: true });
+  const cert = await Certificate.findByIdAndUpdate(certId, { status: 'Revoked' }, { returnDocument: 'after' });
   if (!cert) throw new AppError('Certificate not found', 404);
   return cert;
 };

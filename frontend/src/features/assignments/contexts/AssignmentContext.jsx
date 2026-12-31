@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState } from 'react';
+import React, { createContext, useContext, useState, useCallback } from 'react';
 import { assignmentApi } from '../services/assignmentApi';
 
 const AssignmentContext = createContext(null);
@@ -8,41 +8,41 @@ export const AssignmentProvider = ({ children }) => {
   const [submissions, setSubmissions] = useState([]);
   const [loading, setLoading] = useState(false);
 
-  const fetchStudentAssignments = async () => {
+  const fetchStudentAssignments = useCallback(async () => {
     setLoading(true);
     try {
       const res = await assignmentApi.getStudentAssignments();
-      setAssignments(res.data.data);
+      setAssignments(Array.isArray(res?.data?.data) ? res.data.data : []);
     } catch (err) {
       console.error(err);
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
   
-  const fetchStudentSubmissions = async () => {
+  const fetchStudentSubmissions = useCallback(async () => {
     setLoading(true);
     try {
       const res = await assignmentApi.getStudentSubmissions();
-      setSubmissions(res.data.data);
+      setSubmissions(Array.isArray(res?.data?.data) ? res.data.data : []);
     } catch (err) {
       console.error(err);
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  const fetchTeacherAssignments = async () => {
+  const fetchTeacherAssignments = useCallback(async () => {
     setLoading(true);
     try {
       const res = await assignmentApi.getTeacherAssignments();
-      setAssignments(res.data.data);
+      setAssignments(Array.isArray(res?.data?.data) ? res.data.data : []);
     } catch (err) {
       console.error(err);
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   return (
     <AssignmentContext.Provider value={{

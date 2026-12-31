@@ -14,9 +14,11 @@ const APIManagement = () => {
   const handleGenerateKey = async (e) => {
     e.preventDefault();
     try {
-      const response = await api.post('/api/v1/developers/api-keys', { name: newKeyName, scopes: ['*'] });
-      setGeneratedKey(response.data.secretKey);
-      setKeys([...keys, { ...response.data.data, prefix: response.data.data.prefix }]);
+      const response = await api.post('/developer/api-keys', { name: newKeyName, scopes: ['*'] });
+      setGeneratedKey(response?.data?.secretKey || null);
+      if (response?.data?.data) {
+        setKeys([...keys, { ...response.data.data, prefix: response.data.data.prefix }]);
+      }
       setNewKeyName('');
     } catch (error) {
       console.error('Failed to generate key', error);

@@ -22,28 +22,26 @@ export const TenantProvider = ({ children }) => {
   const fetchTenantContext = useCallback(async () => {
     try {
       setLoading(true);
-      
-      
-      const res = await api.get('/tenant/settings'); 
-      const { tenant, settings, theme, subscription } = res.data.data;
-      
+      setError(null);
+
+      const res = await api.get('/tenant/settings');
+      const payload = res?.data?.data || {};
+      const { tenant = null, settings = null, theme = null, subscription = null } = payload;
+
       setTenant(tenant);
       setSettings(settings);
       setTheme(theme);
       setSubscription(subscription);
 
-      
       if (theme) {
         document.documentElement.style.setProperty('--color-primary', theme.primaryColor || '#0f172a');
         document.documentElement.style.setProperty('--color-secondary', theme.secondaryColor || '#3b82f6');
-        
+
         if (theme.fonts?.heading) {
-            document.documentElement.style.setProperty('--font-heading', theme.fonts.heading);
+          document.documentElement.style.setProperty('--font-heading', theme.fonts.heading);
         }
       }
-
     } catch (err) {
-      
       setError(err.response?.data?.message || 'Error fetching tenant configuration');
     } finally {
       setLoading(false);

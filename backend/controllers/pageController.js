@@ -1,5 +1,6 @@
 const Page = require('../models/Page');
 const PageSection = require('../models/PageSection');
+const Admin = require('../models/Admin/Admin');
 const logger = require('../utils/logger');
 const { NotFoundError, BadRequestError } = require('../utils/AppError');
 
@@ -38,7 +39,9 @@ exports.createPage = async (req, res, next) => {
 
 exports.getPages = async (req, res, next) => {
   try {
-    const pages = await Page.find().select('-sections').populate('createdBy', 'firstName lastName');
+    const pages = await Page.find()
+      .select('-sections')
+      .populate({ path: 'createdBy', model: Admin, select: 'fullName name email' });
     res.status(200).json({ success: true, data: pages });
   } catch (error) {
     logger.error('Error fetching pages:', error);

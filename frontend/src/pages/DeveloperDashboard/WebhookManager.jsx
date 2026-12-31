@@ -24,8 +24,8 @@ const WebhookManager = () => {
 
   const fetchWebhooks = async () => {
     try {
-      const response = await api.get('/api/v1/developers/webhooks');
-      setWebhooks(response.data.data);
+      const response = await api.get('/developer/webhooks');
+      setWebhooks(Array.isArray(response?.data?.data) ? response.data.data : []);
     } catch (error) {
       console.error('Failed to fetch webhooks', error);
     } finally {
@@ -36,7 +36,7 @@ const WebhookManager = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     try {
-      await api.post('/api/v1/developers/webhooks', formData);
+      await api.post('/developer/webhooks', formData);
       setShowModal(false);
       setFormData({ name: '', targetUrl: '', events: ['student.created'] });
       fetchWebhooks();
@@ -152,6 +152,12 @@ const WebhookManager = () => {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-48 overflow-y-auto p-1">
                   {availableEvents.map(event => (
                     <label key={event} className="flex items-center space-x-3 cursor-pointer group">
+                      <input
+                        type="checkbox"
+                        checked={formData.events.includes(event)}
+                        onChange={() => handleEventToggle(event)}
+                        className="sr-only"
+                      />
                       <div className={`w-5 h-5 rounded border flex items-center justify-center transition-colors ${
                         formData.events.includes(event) ? 'bg-green-500 border-green-500' : 'border-gray-300 dark:border-gray-600 group-hover:border-green-400'
                       }`}>

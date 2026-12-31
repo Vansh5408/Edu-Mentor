@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { io } from 'socket.io-client';
-import api from "../services/apiClient";
+import api, { SOCKET_BASE_URL } from "../services/apiClient";
 
 const ProctoringContext = createContext(null);
 
@@ -21,10 +21,11 @@ export const ProctoringProvider = ({ children }) => {
   useEffect(() => {
     if (session && !socketRef.current) {
        const token = localStorage.getItem('accessToken');
-       const socketURL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
        
-       socketRef.current = io(`${socketURL}/proctoring`, {
-           auth: { token }
+       socketRef.current = io(`${SOCKET_BASE_URL}/proctoring`, {
+           auth: { token },
+           transports: ['websocket', 'polling'],
+           reconnectionAttempts: 3
        });
 
        socketRef.current.on('connect', () => {
@@ -42,7 +43,7 @@ export const ProctoringProvider = ({ children }) => {
 
        return () => {
            clearInterval(hbInterval);
-           socketRef.current.disconnect();
+           socketRef.current?.disconnect();
            socketRef.current = null;
        };
     }

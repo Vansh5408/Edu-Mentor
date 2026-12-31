@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import axios from 'axios';
+import apiClient from '../services/apiClient';
 
 const LanguageContext = createContext();
 
@@ -15,9 +15,8 @@ export const LanguageProvider = ({ children }) => {
     
     const fetchLanguages = async () => {
       try {
-        const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1';
-        const res = await axios.get(`${API_URL}/i18n/languages`);
-        setAvailableLanguages(res.data.data);
+        const res = await apiClient.get('/i18n/languages');
+        setAvailableLanguages(Array.isArray(res?.data?.data) ? res.data.data : []);
       } catch (error) {
         console.error("Failed to load languages:", error);
       } finally {

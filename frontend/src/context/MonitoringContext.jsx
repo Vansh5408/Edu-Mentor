@@ -20,8 +20,8 @@ export const MonitoringProvider = ({ children }) => {
 
   const fetchDashboard = async () => {
     try {
-      const res = await api.get('/api/v1/monitoring/dashboard');
-      setDashboardData(res.data.data);
+      const res = await api.get('/monitoring/dashboard');
+      setDashboardData(res?.data?.data ?? null);
     } catch (err) { console.error('Failed to fetch dashboard', err); }
   };
 
@@ -30,14 +30,14 @@ export const MonitoringProvider = ({ children }) => {
     try {
       await Promise.all([
         fetchDashboard(),
-        api.get('/api/v1/monitoring/services').then(res => setServices(res.data.data)),
-        api.get('/api/v1/monitoring/errors').then(res => setErrors(res.data.data)),
-        api.get('/api/v1/monitoring/performance').then(res => setPerformance(res.data.data)),
-        api.get('/api/v1/monitoring/alerts').then(res => setAlerts(res.data.data)),
-        api.get('/api/v1/monitoring/incidents').then(res => setIncidents(res.data.data)),
-        api.get('/api/v1/monitoring/business').then(res => setBusinessData(res.data.data)),
-        api.get('/api/v1/monitoring/ai').then(res => setAiData(res.data.data)),
-        api.get('/api/v1/monitoring/slas').then(res => setSlaMetrics(res.data.data))
+        api.get('/monitoring/services').then(res => setServices(Array.isArray(res?.data?.data) ? res.data.data : [])),
+        api.get('/monitoring/errors').then(res => setErrors(Array.isArray(res?.data?.data) ? res.data.data : [])),
+        api.get('/monitoring/performance').then(res => setPerformance(Array.isArray(res?.data?.data) ? res.data.data : [])),
+        api.get('/monitoring/alerts').then(res => setAlerts(Array.isArray(res?.data?.data) ? res.data.data : [])),
+        api.get('/monitoring/incidents').then(res => setIncidents(Array.isArray(res?.data?.data) ? res.data.data : [])),
+        api.get('/monitoring/business').then(res => setBusinessData(res?.data?.data ?? null)),
+        api.get('/monitoring/ai').then(res => setAiData(res?.data?.data ?? null)),
+        api.get('/monitoring/slas').then(res => setSlaMetrics(Array.isArray(res?.data?.data) ? res.data.data : []))
       ]);
     } catch (error) {
       console.error('Failed to load monitoring data', error);

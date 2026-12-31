@@ -5,10 +5,10 @@ import clsx from 'clsx';
 
 const BottomNavigation = () => {
   const navItems = [
-    { icon: FiHome, label: 'Home', path: '/dashboard' },
-    { icon: FiBook, label: 'Learn', path: '/courses' },
-    { icon: FiSearch, label: 'Search', path: '/search' },
-    { icon: FiUser, label: 'Profile', path: '/profile' }
+    { icon: FiHome, label: 'Home', path: '/student/dashboard' },
+    { icon: FiBook, label: 'Learn', path: '/student/courses' },
+    { icon: FiSearch, label: 'Search', path: '/student/search' },
+    { icon: FiUser, label: 'Profile', path: '/student/profile' }
   ];
 
   return (

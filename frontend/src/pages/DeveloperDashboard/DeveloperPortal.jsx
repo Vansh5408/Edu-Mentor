@@ -11,8 +11,8 @@ const DeveloperPortal = () => {
   useEffect(() => {
     const fetchApps = async () => {
       try {
-        const response = await api.get('/api/v1/developers/apps');
-        setApps(response.data.data);
+        const response = await api.get('/developer/apps');
+        setApps(Array.isArray(response?.data?.data) ? response.data.data : []);
       } catch (error) {
         console.error('Failed to load apps', error);
       } finally {

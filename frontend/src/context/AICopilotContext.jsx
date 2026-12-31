@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useCallback, useRef } from 'react';
-import api from "../services/apiClient";
+import api, { API_BASE_URL } from "../services/apiClient";
 
 const AICopilotContext = createContext(null);
 
@@ -24,7 +24,7 @@ export const AICopilotProvider = ({ children }) => {
   const fetchConversations = useCallback(async () => {
     try {
       const res = await api.get('/ai/conversations');
-      setConversations(res.data.data);
+      setConversations(Array.isArray(res?.data?.data) ? res.data.data : []);
     } catch (err) { setError(err.message); }
   }, []);
 
@@ -32,8 +32,9 @@ export const AICopilotProvider = ({ children }) => {
     setLoading(true);
     try {
       const res = await api.get(`/ai/conversations/${id}`);
-      setActiveConversation(res.data.data);
-      setMessages(res.data.data.messages || []);
+      const convo = res?.data?.data || null;
+      setActiveConversation(convo);
+      setMessages(Array.isArray(convo?.messages) ? convo.messages : []);
     } catch (err) { setError(err.message); }
     finally { setLoading(false); }
   }, []);
@@ -45,13 +46,13 @@ export const AICopilotProvider = ({ children }) => {
     setIsStreaming(true);
 
     try {
-      const token = localStorage.getItem('token');
+      const token = localStorage.getItem('accessToken');
       
-      const response = await fetch('http://localhost:5000/api/v1/ai/chat', {
+      const response = await fetch(`${API_BASE_URL}/ai/chat`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
+          ...(token ? { 'Authorization': `Bearer ${token}` } : {})
         },
         body: JSON.stringify({
           message: messageText,
@@ -59,6 +60,10 @@ export const AICopilotProvider = ({ children }) => {
           contextData
         })
       });
+
+      if (!response.ok || !response.body) {
+        throw new Error(`AI chat request failed (${response.status})`);
+      }
 
       const reader = response.body.getReader();
       const decoder = new TextDecoder('utf-8');
@@ -111,7 +116,7 @@ export const AICopilotProvider = ({ children }) => {
   const fetchPrompts = useCallback(async () => {
     try {
       const res = await api.get('/ai/prompts');
-      setPrompts(res.data.data);
+      setPrompts(Array.isArray(res?.data?.data) ? res.data.data : []);
     } catch (err) { setError(err.message); }
   }, []);
 

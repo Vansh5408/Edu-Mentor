@@ -23,8 +23,8 @@ export const GamificationProvider = ({ children }) => {
     setLoading(true);
     try {
       const res = await api.get('/gamification/profile');
-      setProfile(res.data.data.profile);
-      setStreak(res.data.data.streak);
+      setProfile(res?.data?.data?.profile ?? null);
+      setStreak(res?.data?.data?.streak ?? null);
     } catch (err) { setError(err.message); }
     finally { setLoading(false); }
   }, []);

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useCallback } from 'react';
 import { workflowApi } from '../services/workflowApi';
 
 const WorkflowContext = createContext();
@@ -13,46 +13,46 @@ export const WorkflowProvider = ({ children }) => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
-  const fetchWorkflows = async () => {
+  const fetchWorkflows = useCallback(async () => {
     try {
       setLoading(true);
       const res = await workflowApi.getWorkflows();
-      setWorkflows(res.data || []);
+      setWorkflows(Array.isArray(res?.data) ? res.data : []);
     } catch (err) {
       setError(err.message || 'Failed to load workflows');
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  const fetchExecutions = async () => {
+  const fetchExecutions = useCallback(async () => {
     try {
       const res = await workflowApi.getExecutionHistory();
-      setExecutions(res.data || []);
+      setExecutions(Array.isArray(res?.data) ? res.data : []);
     } catch (err) {
       console.error(err);
     }
-  };
+  }, []);
 
-  const fetchApprovals = async () => {
+  const fetchApprovals = useCallback(async () => {
     try {
       const res = await workflowApi.getApprovals();
-      setApprovals(res.data || []);
+      setApprovals(Array.isArray(res?.data) ? res.data : []);
     } catch (err) {
       console.error(err);
     }
-  };
+  }, []);
 
-  const fetchAnalytics = async () => {
+  const fetchAnalytics = useCallback(async () => {
     try {
       const res = await workflowApi.getAnalytics();
-      setAnalytics(res.data || null);
+      setAnalytics(res?.data || null);
     } catch (err) {
       console.error(err);
     }
-  };
+  }, []);
 
-  const executeWorkflow = async (id, payload) => {
+  const executeWorkflow = useCallback(async (id, payload) => {
     try {
       setLoading(true);
       await workflowApi.executeWorkflow(id, payload);
@@ -62,7 +62,7 @@ export const WorkflowProvider = ({ children }) => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [fetchExecutions]);
 
   return (
     <WorkflowContext.Provider value={{

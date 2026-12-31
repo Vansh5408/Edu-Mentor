@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState } from 'react';
+import React, { createContext, useContext, useState, useCallback } from 'react';
 import { aiApi } from '../services/aiApi';
 
 const AiContext = createContext(null);
@@ -9,27 +9,27 @@ export const AiProvider = ({ children }) => {
   const [messages, setMessages] = useState([]);
   const [loading, setLoading] = useState(false);
 
-  const fetchConversations = async () => {
+  const fetchConversations = useCallback(async () => {
     try {
       const res = await aiApi.getConversations();
-      setConversations(res.data.data);
+      setConversations(Array.isArray(res?.data?.data) ? res.data.data : []);
     } catch (err) {
       console.error(err);
     }
-  };
+  }, []);
 
-  const loadConversation = async (id) => {
+  const loadConversation = useCallback(async (id) => {
     setLoading(true);
     try {
       const res = await aiApi.getConversationDetails(id);
-      setMessages(res.data.data);
+      setMessages(Array.isArray(res?.data?.data) ? res.data.data : []);
       setActiveConversation(id);
     } catch (err) {
       console.error(err);
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   const sendMessage = async (content, contextData = {}) => {
     

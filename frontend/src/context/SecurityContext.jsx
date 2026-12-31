@@ -25,9 +25,9 @@ export const SecurityProvider = ({ children }) => {
         api.get('/security/devices'),
         api.get('/security/activity')
       ]);
-      setSessions(sessRes.data.data);
-      setDevices(devRes.data.data);
-      setActivities(actRes.data.data);
+      setSessions(Array.isArray(sessRes?.data?.data) ? sessRes.data.data : []);
+      setDevices(Array.isArray(devRes?.data?.data) ? devRes.data.data : []);
+      setActivities(Array.isArray(actRes?.data?.data) ? actRes.data.data : []);
     } catch (error) {
       console.error('Failed to fetch security data:', error);
     } finally {

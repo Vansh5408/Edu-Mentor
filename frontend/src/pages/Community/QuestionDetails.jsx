@@ -39,7 +39,7 @@ const QuestionDetails = () => {
 
   if (!currentPost) return <div className="text-center py-20 text-xl font-bold">Post not found</div>;
 
-  const { post, answers } = currentPost;
+  const { post, answers = [] } = currentPost;
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-900 py-8 px-4 sm:px-6 lg:px-8">
@@ -68,7 +68,7 @@ const QuestionDetails = () => {
               </h1>
               
               <div className="prose dark:prose-invert max-w-none text-gray-800 dark:text-gray-200 mb-6">
-                {post.content.split('\n').map((line, i) => <p key={i}>{line}</p>)}
+                {(post.content || '').split('\n').map((line, i) => <p key={i}>{line}</p>)}
               </div>
               
               {}

@@ -765,7 +765,16 @@ async function seedDatabase({ verbose = true } = {}) {
 
 if (require.main === module) {
   require('dotenv').config({ path: path.resolve(__dirname, '../.env') });
-  const uri = process.env.MONGODB_URI || process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/edumentor';
+  const isProd = process.env.NODE_ENV === 'production';
+  const uri = isProd
+    ? process.env.MONGODB_URI || process.env.MONGO_URI
+    : process.env.MONGODB_URI_DEV || process.env.MONGO_URI || 'mongodb://localhost:27017/edumentor-dev';
+
+  if (isProd && !uri) {
+    console.error('MONGODB_URI must be set in production environment');
+    process.exit(1);
+  }
+
   mongoose
     .connect(uri)
     .then(async () => {

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState } from 'react';
+import React, { createContext, useContext, useState, useCallback, useRef } from 'react';
 import { parentApi } from '../services/parentApi';
 
 const ParentContext = createContext(null);
@@ -6,33 +6,36 @@ const ParentContext = createContext(null);
 export const ParentProvider = ({ children }) => {
   const [childrenList, setChildrenList] = useState([]);
   const [selectedChild, setSelectedChild] = useState(null);
+  const selectedChildRef = useRef(null);
+  selectedChildRef.current = selectedChild;
   const [performanceData, setPerformanceData] = useState(null);
   const [loading, setLoading] = useState(false);
 
-  const fetchChildren = async () => {
+  const handleSelectChild = useCallback(async (child) => {
+    setSelectedChild(child);
+    try {
+      const res = await parentApi.getStudentPerformance(child._id);
+      setPerformanceData(res?.data?.data ?? null);
+    } catch (err) {
+      console.error(err);
+    }
+  }, []);
+
+  const fetchChildren = useCallback(async () => {
     setLoading(true);
     try {
       const res = await parentApi.getChildren();
-      setChildrenList(res.data.data);
-      if (res.data.data.length > 0 && !selectedChild) {
-        handleSelectChild(res.data.data[0]);
+      const list = Array.isArray(res?.data?.data) ? res.data.data : [];
+      setChildrenList(list);
+      if (list.length > 0 && !selectedChildRef.current) {
+        handleSelectChild(list[0]);
       }
     } catch (err) {
       console.error(err);
     } finally {
       setLoading(false);
     }
-  };
-
-  const handleSelectChild = async (child) => {
-    setSelectedChild(child);
-    try {
-      const res = await parentApi.getStudentPerformance(child._id);
-      setPerformanceData(res.data.data);
-    } catch (err) {
-      console.error(err);
-    }
-  };
+  }, [handleSelectChild]);
 
   const linkChild = async (email, relationType) => {
     try {

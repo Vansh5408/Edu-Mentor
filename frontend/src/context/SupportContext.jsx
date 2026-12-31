@@ -36,14 +36,14 @@ export const SupportProvider = ({ children }) => {
     finally { setLoading(false); }
   };
 
-  const getTicketDetails = async (id) => {
+  const getTicketDetails = useCallback(async (id) => {
     setLoading(true);
     try {
       const res = await api.get(`/support/tickets/${id}`);
-      setActiveTicketData(res.data.data);
+      setActiveTicketData(res?.data?.data ?? null);
     } catch (err) { setError(err.message); throw err; }
     finally { setLoading(false); }
-  };
+  }, []);
 
   const replyTicket = async (ticketId, message, isInternalNote = false) => {
     setLoading(true);

@@ -11,35 +11,23 @@ export const OfflineProvider = ({ children }) => {
   const [syncStatus, setSyncStatus] = useState('idle'); 
   const [downloadProgress, setDownloadProgress] = useState({});
 
-  useEffect(() => {
-    const handleOnline = () => {
-      setIsOnline(true);
-      triggerSync();
-    };
-    const handleOffline = () => setIsOnline(false);
-
-    window.addEventListener('online', handleOnline);
-    window.addEventListener('offline', handleOffline);
-
-    
-    refreshDownloads();
-    refreshStorage();
-
-    return () => {
-      window.removeEventListener('online', handleOnline);
-      window.removeEventListener('offline', handleOffline);
-    };
+  const refreshDownloads = useCallback(async () => {
+    try {
+      const dbDownloads = await indexedDBService.getAllDownloads();
+      setDownloads(Array.isArray(dbDownloads) ? dbDownloads : []);
+    } catch {
+      setDownloads([]);
+    }
   }, []);
 
-  const refreshDownloads = async () => {
-    const dbDownloads = await indexedDBService.getAllDownloads();
-    setDownloads(dbDownloads);
-  };
-
-  const refreshStorage = async () => {
-    const st = await indexedDBService.getStorageUsage();
-    setStorage(st);
-  };
+  const refreshStorage = useCallback(async () => {
+    try {
+      const st = await indexedDBService.getStorageUsage();
+      setStorage(st || { usage: 0, quota: 0 });
+    } catch {
+      setStorage({ usage: 0, quota: 0 });
+    }
+  }, []);
 
   const triggerSync = useCallback(async () => {
     if (!navigator.onLine) return;
@@ -52,6 +40,25 @@ export const OfflineProvider = ({ children }) => {
       setSyncStatus('error');
     }
   }, []);
+
+  useEffect(() => {
+    const handleOnline = () => {
+      setIsOnline(true);
+      triggerSync();
+    };
+    const handleOffline = () => setIsOnline(false);
+
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+
+    refreshDownloads();
+    refreshStorage();
+
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, [refreshDownloads, refreshStorage, triggerSync]);
 
   const downloadContent = async (contentIds) => {
     try {

@@ -28,7 +28,7 @@ const IntegrationDetails = () => {
   const handleInstall = async () => {
     setInstalling(true);
     try {
-      await api.post('/api/v1/integrations/install', { pluginId: plugin._id });
+      await api.post('/integrations/install', { pluginId: plugin._id });
       
       navigate('/admin/settings/integrations');
     } catch (error) {

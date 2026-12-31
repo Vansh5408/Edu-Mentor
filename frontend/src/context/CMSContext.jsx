@@ -27,7 +27,7 @@ export const CMSProvider = ({ children }) => {
     try {
       setLoading(true);
       const res = await api.get('/cms/pages');
-      setPages(res.data.data);
+      setPages(Array.isArray(res?.data?.data) ? res.data.data : []);
     } catch (err) {
       setError(err.response?.data?.message || 'Error fetching pages');
     } finally {
@@ -39,7 +39,7 @@ export const CMSProvider = ({ children }) => {
     try {
       setLoading(true);
       const res = await api.get('/blog');
-      setBlogPosts(res.data.data);
+      setBlogPosts(Array.isArray(res?.data?.data) ? res.data.data : []);
     } catch (err) {
       setError(err.response?.data?.message || 'Error fetching blog posts');
     } finally {
@@ -51,7 +51,7 @@ export const CMSProvider = ({ children }) => {
     try {
       setLoading(true);
       const res = await api.get('/faqs');
-      setFaqs(res.data.data);
+      setFaqs(Array.isArray(res?.data?.data) ? res.data.data : []);
     } catch (err) {
       setError(err.response?.data?.message || 'Error fetching FAQs');
     } finally {
@@ -63,7 +63,7 @@ export const CMSProvider = ({ children }) => {
     try {
       setLoading(true);
       const res = await api.get('/testimonials');
-      setTestimonials(res.data.data);
+      setTestimonials(Array.isArray(res?.data?.data) ? res.data.data : []);
     } catch (err) {
       setError(err.response?.data?.message || 'Error fetching testimonials');
     } finally {
@@ -75,7 +75,7 @@ export const CMSProvider = ({ children }) => {
     try {
       setLoading(true);
       const res = await api.get('/announcements');
-      setAnnouncements(res.data.data);
+      setAnnouncements(Array.isArray(res?.data?.data) ? res.data.data : []);
     } catch (err) {
       setError(err.response?.data?.message || 'Error fetching announcements');
     } finally {
@@ -87,7 +87,7 @@ export const CMSProvider = ({ children }) => {
     try {
       setLoading(true);
       const res = await api.get('/cms/menus');
-      setMenus(res.data.data);
+      setMenus(Array.isArray(res?.data?.data) ? res.data.data : []);
     } catch (err) {
       setError(err.response?.data?.message || 'Error fetching menus');
     } finally {

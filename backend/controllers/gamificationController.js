@@ -1,5 +1,6 @@
 const UserXP = require('../models/Gamification/UserXP');
 const Achievement = require('../models/Gamification/Achievement');
+require('../models/Gamification/Badge');
 const Challenge = require('../models/Gamification/Challenge');
 const Reward = require('../models/Gamification/Reward');
 const RewardTransaction = require('../models/Gamification/RewardTransaction');
@@ -48,15 +49,17 @@ exports.getBadges = async (req, res, next) => {
 
 exports.getLeaderboard = async (req, res, next) => {
     try {
-        const type = req.query.type || 'global'; 
+        const type = req.query.type || 'global';
+        const rawLimit = Number(req.query.limit);
+        const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(Math.floor(rawLimit), 100) : 10;
         let leaderboard;
-        
+
         if (type === 'weekly') {
-            leaderboard = await leaderboardService.getWeeklyLeaderboard(req.tenant?._id);
+            leaderboard = await leaderboardService.getWeeklyLeaderboard(req.tenant?._id, limit);
         } else {
-            leaderboard = await leaderboardService.getGlobalLeaderboard(req.tenant?._id);
+            leaderboard = await leaderboardService.getGlobalLeaderboard(req.tenant?._id, limit);
         }
-        
+
         res.status(200).json({ success: true, data: leaderboard });
     } catch (error) { next(error); }
 };
