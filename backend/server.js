@@ -13,6 +13,7 @@ const logger = require('./utils/logger');
 const queueProcessor = require('./services/queueProcessor');
 const auditService = require('./services/auditService');
 const metricsCollector = require('./services/MetricsCollector');
+const { ensureDefaultTenant } = require('./services/tenantService');
 
 const server = http.createServer(app);
 const io = initSocket(server);
@@ -78,8 +79,13 @@ server.on('error', (err) => {
 
 mongoose
   .connect(mongoUri)
-  .then(() => {
+  .then(async () => {
     logger.info('Connected to MongoDB');
+    try {
+      await ensureDefaultTenant();
+    } catch (err) {
+      logger.warn(`Default tenant initialization skipped: ${err.message}`);
+    }
     connectRedis().catch((err) => logger.warn(`Optional Redis skipped: ${err.message}`));
     queueProcessor.start();
     server.listen(PORT, '0.0.0.0', () => {
