@@ -1,14 +1,26 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useLibrary } from '../../../context/LibraryContext';
 import { useNavigate } from 'react-router-dom';
 
 const DigitalLibrary = () => {
-    const { recommendations, fetchRecommendations } = useLibrary();
+    const { recommendations, fetchRecommendations, error } = useLibrary();
+    const [recsLoaded, setRecsLoaded] = useState(false);
     const navigate = useNavigate();
 
     useEffect(() => {
-        fetchRecommendations();
+        let active = true;
+        const load = async () => {
+            try {
+                await fetchRecommendations();
+            } finally {
+                if (active) setRecsLoaded(true);
+            }
+        };
+        load();
+        return () => { active = false; };
     }, [fetchRecommendations]);
+
+    const safeRecommendations = Array.isArray(recommendations) ? recommendations : [];
 
     return (
         <div className="p-6 max-w-7xl mx-auto space-y-8">
@@ -37,15 +49,19 @@ const DigitalLibrary = () => {
                     Recommended For You
                 </h2>
                 
-                {recommendations.length === 0 ? (
+                {!recsLoaded ? (
                     <div className="flex space-x-4 overflow-x-auto pb-4">
                         {[1,2,3,4].map(i => (
                             <div key={i} className="min-w-[280px] h-[320px] bg-gray-100 animate-pulse rounded-xl"></div>
                         ))}
                     </div>
+                ) : safeRecommendations.length === 0 ? (
+                    <div className="bg-white border border-dashed border-gray-200 rounded-xl p-8 text-center text-gray-500 text-sm">
+                        {error ? `Unable to load recommendations: ${error}` : 'No personalized recommendations available yet. Browse categories below to explore resources.'}
+                    </div>
                 ) : (
                     <div className="flex space-x-6 overflow-x-auto pb-6 pt-2 px-2 -mx-2">
-                        {recommendations.map(resource => (
+                        {safeRecommendations.map(resource => (
                             <div key={resource._id} className="min-w-[280px] max-w-[280px] bg-white rounded-xl shadow-sm border border-gray-100 hover:shadow-xl hover:-translate-y-1 transition duration-300 cursor-pointer overflow-hidden flex flex-col">
                                 <div className="h-40 bg-gray-200 relative">
                                     {resource.thumbnailUrl ? (
@@ -83,7 +99,7 @@ const DigitalLibrary = () => {
                 <h2 className="text-2xl font-bold text-gray-800 mb-6">Browse by Category</h2>
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                     {['Mathematics', 'Physics', 'Chemistry', 'Biology', 'Computer Science', 'History', 'Literature', 'Languages'].map((subject) => (
-                        <div key={subject} onClick={() => navigate(`/library/explore?subject=${subject}`)} className="bg-white p-4 rounded-xl shadow-sm border border-gray-100 text-center font-semibold text-gray-700 cursor-pointer hover:bg-blue-50 hover:text-blue-700 transition">
+                        <div key={subject} onClick={() => navigate(`/library/explore?subject=${encodeURIComponent(subject)}`)} className="bg-white p-4 rounded-xl shadow-sm border border-gray-100 text-center font-semibold text-gray-700 cursor-pointer hover:bg-blue-50 hover:text-blue-700 transition">
                             {subject}
                         </div>
                     ))}

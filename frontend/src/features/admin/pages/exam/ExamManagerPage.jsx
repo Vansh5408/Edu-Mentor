@@ -15,7 +15,8 @@ const ExamManagerPage = () => {
     try {
       const res = await api.get('/exams');
       const payload = res?.data?.data ?? [];
-      setExams(Array.isArray(payload) ? payload : payload.exams || []);
+      const list = Array.isArray(payload) ? payload : (Array.isArray(payload?.exams) ? payload.exams : []);
+      setExams(list);
     } catch (err) {
       setError(err.response?.data?.message || 'Unable to load exams right now.');
     } finally {

@@ -3,17 +3,37 @@ import { usePrivacy } from '../../context/PrivacyContext';
 
 const DataRequests = () => {
   const { requests, fetchRequests, createRequest } = usePrivacy();
+  const safeRequests = Array.isArray(requests) ? requests : [];
   const [requestType, setRequestType] = useState('Download Data');
   const [details, setDetails] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState('');
+  const [submitSuccess, setSubmitSuccess] = useState('');
 
   useEffect(() => {
     fetchRequests();
-  }, []);
+  }, [fetchRequests]);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    createRequest(requestType, details);
-    setDetails('');
+    setSubmitting(true);
+    setSubmitError('');
+    setSubmitSuccess('');
+    try {
+      await createRequest(requestType, details);
+      setDetails('');
+      setSubmitSuccess('Data request submitted.');
+    } catch (err) {
+      setSubmitError(err?.response?.data?.message || err?.message || 'Failed to submit request.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const formatDate = (value) => {
+    if (!value) return '—';
+    const d = new Date(value);
+    return Number.isNaN(d.getTime()) ? '—' : d.toLocaleDateString();
   };
 
   return (
@@ -39,7 +59,15 @@ const DataRequests = () => {
             <label className="block text-sm font-medium text-gray-700">Additional Details</label>
             <textarea value={details} onChange={(e) => setDetails(e.target.value)} rows={4} className="mt-1 block w-full border border-gray-300 rounded-md p-2" placeholder="Please provide specific details to help us process your request..." />
           </div>
-          <button type="submit" className="bg-indigo-600 text-white px-4 py-2 rounded shadow hover:bg-indigo-700 transition">Submit Request</button>
+          {submitError && <p className="text-sm text-red-600">{submitError}</p>}
+          {submitSuccess && <p className="text-sm text-green-600">{submitSuccess}</p>}
+          <button
+            type="submit"
+            disabled={submitting}
+            className="bg-indigo-600 text-white px-4 py-2 rounded shadow hover:bg-indigo-700 transition disabled:opacity-50"
+          >
+            {submitting ? 'Submitting...' : 'Submit Request'}
+          </button>
         </form>
       </div>
 
@@ -48,11 +76,11 @@ const DataRequests = () => {
           <h2 className="font-semibold text-lg text-gray-800">Your Recent Requests</h2>
         </div>
         <div className="divide-y divide-gray-100">
-          {requests.map(req => (
-            <div key={req._id} className="p-6 flex justify-between items-center hover:bg-gray-50 transition">
+          {safeRequests.map((req, idx) => (
+            <div key={req._id || idx} className="p-6 flex justify-between items-center hover:bg-gray-50 transition">
               <div>
                 <div className="font-medium text-gray-900">{req.requestType}</div>
-                <div className="text-sm text-gray-500 mt-1">{new Date(req.createdAt).toLocaleDateString()}</div>
+                <div className="text-sm text-gray-500 mt-1">{formatDate(req.createdAt)}</div>
               </div>
               <div>
                 <span className={`px-3 py-1 rounded-full text-xs font-medium ${
@@ -65,7 +93,7 @@ const DataRequests = () => {
               </div>
             </div>
           ))}
-          {requests.length === 0 && (
+          {safeRequests.length === 0 && (
             <div className="p-8 text-center text-gray-500">No requests submitted yet.</div>
           )}
         </div>

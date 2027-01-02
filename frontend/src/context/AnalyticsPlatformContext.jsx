@@ -1,5 +1,6 @@
-import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
+import React, { createContext, useContext, useState, useCallback } from 'react';
 import api from "../services/apiClient";
+import { extractApiError } from "../utils/roleUtils";
 
 const AnalyticsPlatformContext = createContext(null);
 
@@ -14,53 +15,58 @@ export const AnalyticsPlatformProvider = ({ children }) => {
   const [events, setEvents] = useState([]);
   const [reports, setReports] = useState([]);
   const [dashboardLayout, setDashboardLayout] = useState(null);
-  
+
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
   const fetchMetrics = useCallback(async () => {
     try {
       const res = await api.get('/analytics/metrics');
-      setMetrics(res.data.data);
-    } catch (err) { setError(err.message); }
+      setMetrics(Array.isArray(res?.data?.data) ? res.data.data : []);
+    } catch (err) { setError(extractApiError(err, 'Failed to fetch metrics')); }
   }, []);
 
   const fetchEvents = useCallback(async () => {
     try {
       const res = await api.get('/analytics/events');
-      setEvents(res.data.data);
-    } catch (err) { setError(err.message); }
+      setEvents(Array.isArray(res?.data?.data) ? res.data.data : []);
+    } catch (err) { setError(extractApiError(err, 'Failed to fetch events')); }
   }, []);
 
   const fetchReports = useCallback(async () => {
     try {
       const res = await api.get('/analytics/available-reports');
-      setReports(res.data.data);
-    } catch (err) { setError(err.message); }
+      setReports(Array.isArray(res?.data?.data) ? res.data.data : []);
+    } catch (err) { setError(extractApiError(err, 'Failed to fetch reports')); }
   }, []);
 
   const runReport = async (reportId) => {
     try {
       const res = await api.post('/analytics/run-report', { reportId });
-      alert('Report queued successfully. File URL will be generated soon.');
-      return res.data.data;
-    } catch (err) { setError(err.message); throw err; }
+      return res?.data?.data ?? null;
+    } catch (err) {
+      setError(extractApiError(err, 'Failed to queue report'));
+      throw err;
+    }
   };
 
   const fetchDashboardLayout = useCallback(async () => {
     setLoading(true);
     try {
       const res = await api.get('/analytics/dashboard-layout');
-      setDashboardLayout(res.data.data);
-    } catch (err) { setError(err.message); }
+      setDashboardLayout(res?.data?.data ?? null);
+    } catch (err) { setError(extractApiError(err, 'Failed to load dashboard layout')); }
     finally { setLoading(false); }
   }, []);
-  
+
   const updateDashboardLayout = async (widgets) => {
     try {
       const res = await api.put('/analytics/dashboard-layout', { widgets });
-      setDashboardLayout(res.data.data);
-    } catch (err) { setError(err.message); throw err; }
+      setDashboardLayout(res?.data?.data ?? null);
+    } catch (err) {
+      setError(extractApiError(err, 'Failed to update dashboard layout'));
+      throw err;
+    }
   };
 
   const value = {

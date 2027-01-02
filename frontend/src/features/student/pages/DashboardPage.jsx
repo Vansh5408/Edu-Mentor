@@ -257,16 +257,32 @@ const DashboardPage = () => {
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {quizHistory.slice(0, 4).map((attempt) => {
-                  const target = attempt.quizRef?._id
-                    ? `/student/quiz/${attempt.quizRef._id}/result`
-                    : `/student/quiz/result/${attempt._id}`;
+                  const target = attempt._id
+                    ? `/student/quiz/result/${attempt._id}`
+                    : attempt.quizRef?._id
+                      ? `/student/quiz/${attempt.quizRef._id}/result`
+                      : '/student/quizzes?tab=history';
+
+                  let score;
+                  let total;
+                  if (attempt.marks !== undefined && attempt.maximumMarks !== undefined) {
+                    score = attempt.marks;
+                    total = attempt.maximumMarks;
+                  } else if (attempt.score !== undefined && attempt.totalMarks !== undefined) {
+                    score = attempt.score;
+                    total = attempt.totalMarks;
+                  } else if (attempt.correctAnswers !== undefined && attempt.totalQuestions !== undefined) {
+                    score = attempt.correctAnswers;
+                    total = attempt.totalQuestions;
+                  }
+
                   return (
                     <QuizResultCard
-                      key={attempt._id}
+                      key={attempt._id || attempt.attemptId}
                       title={attempt.quizRef?.title || attempt.title || 'Practice Test'}
                       subject={attempt.subject || attempt.quizRef?.subject || 'Quiz'}
-                      score={attempt.marks ?? attempt.score ?? attempt.correctAnswers}
-                      total={attempt.maximumMarks ?? attempt.totalMarks ?? attempt.totalQuestions}
+                      score={score}
+                      total={total}
                       percentage={attempt.percentage}
                       date={attempt.createdAt ? new Date(attempt.createdAt).toLocaleDateString() : ''}
                       to={target}

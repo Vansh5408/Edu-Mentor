@@ -32,7 +32,10 @@ const getAllowedOrigins = () => {
     process.env.NODE_ENV === 'production'
       ? configured.length > 0
         ? configured
-        : [activeConfig.frontendUrl]
+        : (activeConfig.frontendUrl || '')
+            .split(',')
+            .map((origin) => origin.trim().replace(/\/+$/, ''))
+            .filter(Boolean)
       : [...configured, ...DEFAULT_DEV_ORIGINS];
 
   return Array.from(new Set(origins));

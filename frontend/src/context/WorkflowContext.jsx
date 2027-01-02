@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useCallback } from 'react';
 import { workflowApi } from '../services/workflowApi';
+import { extractApiError } from '../utils/roleUtils';
 
 const WorkflowContext = createContext();
 
@@ -19,7 +20,7 @@ export const WorkflowProvider = ({ children }) => {
       const res = await workflowApi.getWorkflows();
       setWorkflows(Array.isArray(res?.data) ? res.data : []);
     } catch (err) {
-      setError(err.message || 'Failed to load workflows');
+      setError(extractApiError(err, 'Failed to load workflows'));
     } finally {
       setLoading(false);
     }
@@ -58,7 +59,7 @@ export const WorkflowProvider = ({ children }) => {
       await workflowApi.executeWorkflow(id, payload);
       await fetchExecutions();
     } catch (err) {
-      setError(err.message || 'Failed to execute workflow');
+      setError(extractApiError(err, 'Failed to execute workflow'));
     } finally {
       setLoading(false);
     }

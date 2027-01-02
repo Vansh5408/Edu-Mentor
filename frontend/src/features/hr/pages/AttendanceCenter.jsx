@@ -1,26 +1,52 @@
 import React, { useEffect, useState } from 'react';
 import { useHR } from '../../../context/HRContext';
 
+const formatDate = (value) => {
+    if (!value) return '—';
+    const d = new Date(value);
+    return Number.isNaN(d.getTime()) ? '—' : d.toLocaleDateString();
+};
+
 const AttendanceCenter = () => {
-    const { leaves, recordAttendance, submitLeave, fetchLeaves } = useHR();
+    const { leaves, recordAttendance, submitLeave, fetchLeaves, loading, error } = useHR();
     
     const [isRequestingLeave, setIsRequestingLeave] = useState(false);
     const [leaveForm, setLeaveForm] = useState({
         leaveType: 'Annual', startDate: '', endDate: '', reason: ''
     });
+    const [feedback, setFeedback] = useState({ type: '', text: '' });
+    const [submitting, setSubmitting] = useState(false);
+
+    const safeLeaves = Array.isArray(leaves) ? leaves : [];
 
     useEffect(() => {
         fetchLeaves();
     }, [fetchLeaves]);
 
     const handleClock = async (action) => {
-        await recordAttendance(action);
+        setFeedback({ type: '', text: '' });
+        try {
+            await recordAttendance(action);
+            setFeedback({ type: 'success', text: `Successfully ${action === 'clockIn' ? 'clocked in' : 'clocked out'}.` });
+        } catch (err) {
+            setFeedback({ type: 'error', text: err?.response?.data?.message || err?.message || 'Failed to record attendance.' });
+        }
     };
 
     const handleLeaveSubmit = async (e) => {
         e.preventDefault();
-        await submitLeave(leaveForm);
-        setIsRequestingLeave(false);
+        setFeedback({ type: '', text: '' });
+        setSubmitting(true);
+        try {
+            await submitLeave(leaveForm);
+            setIsRequestingLeave(false);
+            setLeaveForm({ leaveType: 'Annual', startDate: '', endDate: '', reason: '' });
+            setFeedback({ type: 'success', text: 'Leave request submitted.' });
+        } catch (err) {
+            setFeedback({ type: 'error', text: err?.response?.data?.message || err?.message || 'Failed to submit leave request.' });
+        } finally {
+            setSubmitting(false);
+        }
     };
 
     return (
@@ -31,14 +57,20 @@ const AttendanceCenter = () => {
                     <p className="text-gray-500 mt-1 text-sm">Clock in/out and manage your time off</p>
                 </div>
                 <div className="space-x-3">
-                    <button onClick={() => handleClock('clockIn')} className="bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2 rounded-lg font-semibold shadow-md transition text-sm">
+                    <button onClick={() => handleClock('clockIn')} disabled={loading} className="bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white px-5 py-2 rounded-lg font-semibold shadow-md transition text-sm">
                         Clock In
                     </button>
-                    <button onClick={() => handleClock('clockOut')} className="bg-gray-800 hover:bg-gray-900 text-white px-5 py-2 rounded-lg font-semibold shadow-md transition text-sm">
+                    <button onClick={() => handleClock('clockOut')} disabled={loading} className="bg-gray-800 hover:bg-gray-900 disabled:opacity-60 text-white px-5 py-2 rounded-lg font-semibold shadow-md transition text-sm">
                         Clock Out
                     </button>
                 </div>
             </div>
+
+            {(feedback.text || error) && (
+                <div className={`px-4 py-3 rounded-xl text-sm border ${feedback.type === 'success' && !error ? 'bg-green-50 border-green-200 text-green-700' : 'bg-red-50 border-red-200 text-red-700'}`}>
+                    {feedback.text || error}
+                </div>
+            )}
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 
@@ -77,7 +109,9 @@ const AttendanceCenter = () => {
                                     <textarea required value={leaveForm.reason} onChange={e=>setLeaveForm({...leaveForm, reason: e.target.value})} className="w-full border rounded p-2 text-sm" rows="2"></textarea>
                                 </div>
                                 <div className="flex justify-end">
-                                    <button type="submit" className="bg-indigo-600 text-white px-5 py-2 rounded font-bold text-sm">Submit Request</button>
+                                    <button type="submit" disabled={submitting} className="bg-indigo-600 text-white px-5 py-2 rounded font-bold text-sm disabled:opacity-60">
+                                        {submitting ? 'Submitting...' : 'Submit Request'}
+                                    </button>
                                 </div>
                             </form>
                         </div>
@@ -92,11 +126,11 @@ const AttendanceCenter = () => {
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-gray-100">
-                            {leaves.map(l => (
-                                <tr key={l._id}>
+                            {safeLeaves.map((l, idx) => (
+                                <tr key={l._id || idx}>
                                     <td className="px-6 py-4 font-semibold text-gray-800">{l.leaveType}</td>
                                     <td className="px-6 py-4 text-xs">
-                                        {new Date(l.startDate).toLocaleDateString()} to {new Date(l.endDate).toLocaleDateString()}
+                                        {formatDate(l.startDate)} to {formatDate(l.endDate)}
                                     </td>
                                     <td className="px-6 py-4">
                                         <span className={`px-2 py-1 rounded text-xs font-bold uppercase ${
@@ -109,7 +143,7 @@ const AttendanceCenter = () => {
                                     </td>
                                 </tr>
                             ))}
-                            {leaves.length === 0 && <tr><td colSpan="3" className="p-6 text-center text-gray-400">No leave requests found.</td></tr>}
+                            {safeLeaves.length === 0 && <tr><td colSpan="3" className="p-6 text-center text-gray-400">No leave requests found.</td></tr>}
                         </tbody>
                     </table>
                 </div>
@@ -118,24 +152,15 @@ const AttendanceCenter = () => {
                 <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 self-start">
                     <h3 className="font-bold text-gray-800 mb-4">Leave Balances</h3>
                     <div className="space-y-4">
-                        <div>
-                            <div className="flex justify-between text-sm mb-1">
-                                <span className="font-semibold text-gray-700">Annual Leave</span>
-                                <span className="text-gray-500">14 / 21 Days</span>
-                            </div>
-                            <div className="w-full bg-gray-100 rounded-full h-2">
-                                <div className="bg-indigo-600 h-2 rounded-full" style={{width: '66%'}}></div>
-                            </div>
+                        <div className="flex justify-between text-sm">
+                            <span className="font-semibold text-gray-700">Annual Leave</span>
+                            <span className="text-gray-500">—</span>
                         </div>
-                        <div>
-                            <div className="flex justify-between text-sm mb-1">
-                                <span className="font-semibold text-gray-700">Sick Leave</span>
-                                <span className="text-gray-500">2 / 10 Days</span>
-                            </div>
-                            <div className="w-full bg-gray-100 rounded-full h-2">
-                                <div className="bg-emerald-500 h-2 rounded-full" style={{width: '20%'}}></div>
-                            </div>
+                        <div className="flex justify-between text-sm">
+                            <span className="font-semibold text-gray-700">Sick Leave</span>
+                            <span className="text-gray-500">—</span>
                         </div>
+                        <p className="text-xs text-gray-400">Leave balance data is not yet available from the HR API.</p>
                     </div>
                 </div>
 

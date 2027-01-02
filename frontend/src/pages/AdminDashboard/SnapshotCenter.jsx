@@ -17,16 +17,31 @@ const SnapshotCenter = () => {
       await restoreSnapshot(snapshotId);
       alert('Restore initiated successfully. Check the Recovery Audit logs for progress.');
     } catch (error) {
-      alert('Failed to initiate restore.');
+      alert(error?.response?.data?.message || error?.message || 'Failed to initiate restore.');
     } finally {
       setIsRestoring(false);
     }
   };
 
-  const filteredSnapshots = snapshots.filter(s => 
-    s.name.toLowerCase().includes(searchTerm.toLowerCase()) || 
-    s.type.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const safeSnapshots = Array.isArray(snapshots) ? snapshots : [];
+  const filteredSnapshots = safeSnapshots.filter((s) => {
+    const query = searchTerm.toLowerCase();
+    return (
+      (s?.name || '').toLowerCase().includes(query) ||
+      (s?.type || '').toLowerCase().includes(query)
+    );
+  });
+
+  const formatSizeMb = (bytes) => {
+    const num = Number(bytes);
+    return Number.isFinite(num) && num >= 0 ? `${(num / 1024 / 1024).toFixed(2)} MB` : '—';
+  };
+
+  const formatDateTime = (value) => {
+    if (!value) return '—';
+    const d = new Date(value);
+    return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString();
+  };
 
   return (
     <div className="p-6 max-w-6xl mx-auto space-y-6">
@@ -87,19 +102,30 @@ const SnapshotCenter = () => {
                   </span>
                 </td>
                 <td className="p-4 text-sm text-gray-600 dark:text-gray-300">
-                  {(snapshot.sizeBytes / 1024 / 1024).toFixed(2)} MB
+                  {formatSizeMb(snapshot.sizeBytes)}
                 </td>
                 <td className="p-4 text-sm text-gray-600 dark:text-gray-300">
-                  {new Date(snapshot.createdAt).toLocaleString()}
+                  {formatDateTime(snapshot.createdAt)}
                 </td>
                 <td className="p-4">
-                  <div className="flex items-center text-green-600 text-sm font-medium">
-                    <ShieldCheck className="w-4 h-4 mr-1" />
-                    Verified
-                  </div>
+                  {snapshot.verified === true || snapshot.integrityStatus === 'Verified' ? (
+                    <div className="flex items-center text-green-600 text-sm font-medium">
+                      <ShieldCheck className="w-4 h-4 mr-1" />
+                      Verified
+                    </div>
+                  ) : (
+                    <span className="text-sm text-gray-500">
+                      {snapshot.integrityStatus || 'Unverified'}
+                    </span>
+                  )}
                 </td>
                 <td className="p-4 text-right space-x-2">
-                  <button className="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors">
+                  <button
+                    type="button"
+                    disabled
+                    title="Snapshot download is not yet available"
+                    className="p-2 text-gray-300 rounded-lg cursor-not-allowed"
+                  >
                     <Download className="w-4 h-4" />
                   </button>
                   <button 

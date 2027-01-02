@@ -60,7 +60,7 @@ const CourseCard = ({ course }) => {
             <div className="w-full bg-slate-100 rounded-full h-1.5">
               <div
                 className="bg-indigo-600 h-1.5 rounded-full transition-all duration-500"
-                style={{ width: `${Math.min(100, course.progress)}%` }}
+                style={{ width: `${Math.min(100, Math.max(0, Number(course.progress) || 0))}%` }}
               />
             </div>
           </div>

@@ -11,13 +11,13 @@ const NewsletterForm = () => {
     if (!email) return;
     setStatus('loading');
     try {
-      const res = await api.post('/newsletter/subscribe', { email });
+      const res = await api.post('/newsletter/subscribe', { email: email.trim() });
       setStatus('success');
-      setMessage(res.data.message || 'Subscribed successfully!');
+      setMessage(res?.data?.message || 'Subscribed successfully!');
       setEmail('');
     } catch (err) {
       setStatus('error');
-      setMessage(err.response?.data?.message || 'Subscription failed. Please try again.');
+      setMessage(err?.response?.data?.message || err?.message || 'Subscription failed. Please try again.');
     }
   };
 

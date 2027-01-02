@@ -1,33 +1,39 @@
 import React, { useState, useEffect } from 'react';
 import api from "../../services/apiClient";
 import MarketplaceCard from '../../components/integrations/MarketplaceCard';
-import { useTranslation } from 'react-i18next';
 
 const IntegrationMarketplace = () => {
-  const { t } = useTranslation();
   const [plugins, setPlugins] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('All');
 
   useEffect(() => {
+    let active = true;
     const fetchPlugins = async () => {
+      setError('');
       try {
         const response = await api.get('/integrations/marketplace');
+        if (!active) return;
         setPlugins(Array.isArray(response?.data?.data) ? response.data.data : []);
-      } catch (error) {
-        console.error('Failed to load marketplace plugins', error);
+      } catch (err) {
+        if (!active) return;
+        setPlugins([]);
+        setError(err?.response?.data?.message || err?.message || 'Failed to load marketplace integrations.');
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
     fetchPlugins();
+    return () => { active = false; };
   }, []);
 
   const categories = ['All', 'Learning Tools', 'Payment Services', 'Communication', 'Analytics', 'Productivity'];
 
+  const safePlugins = Array.isArray(plugins) ? plugins : [];
   const filteredPlugins = categoryFilter === 'All' 
-    ? plugins 
-    : plugins.filter(p => p.categories.includes(categoryFilter));
+    ? safePlugins 
+    : safePlugins.filter((p) => Array.isArray(p?.categories) && p.categories.includes(categoryFilter));
 
   return (
     <div className="p-6 max-w-7xl mx-auto space-y-6">
@@ -38,7 +44,12 @@ const IntegrationMarketplace = () => {
         </div>
       </div>
 
-      {}
+      {error && (
+        <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm">
+          {error}
+        </div>
+      )}
+
       <div className="flex space-x-4 overflow-x-auto pb-4">
         {categories.map(cat => (
           <button
@@ -64,7 +75,7 @@ const IntegrationMarketplace = () => {
           {filteredPlugins.map(plugin => (
             <MarketplaceCard key={plugin._id} plugin={plugin} />
           ))}
-          {filteredPlugins.length === 0 && (
+          {!error && filteredPlugins.length === 0 && (
             <div className="col-span-full text-center py-12 text-gray-500 bg-white dark:bg-gray-800 rounded-xl border border-dashed border-gray-300 dark:border-gray-700">
               No integrations found in this category.
             </div>

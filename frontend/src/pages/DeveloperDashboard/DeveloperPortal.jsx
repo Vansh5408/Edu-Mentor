@@ -7,20 +7,29 @@ import { Plus, Terminal, Key, Webhook } from 'lucide-react';
 const DeveloperPortal = () => {
   const [apps, setApps] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   useEffect(() => {
+    let active = true;
     const fetchApps = async () => {
+      setError('');
       try {
         const response = await api.get('/developer/apps');
+        if (!active) return;
         setApps(Array.isArray(response?.data?.data) ? response.data.data : []);
-      } catch (error) {
-        console.error('Failed to load apps', error);
+      } catch (err) {
+        if (!active) return;
+        setApps([]);
+        setError(err?.response?.data?.message || err?.message || 'Failed to load developer applications.');
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
     fetchApps();
+    return () => { active = false; };
   }, []);
+
+  const safeApps = Array.isArray(apps) ? apps : [];
 
   return (
     <div className="p-6 max-w-7xl mx-auto space-y-8">
@@ -65,25 +74,36 @@ const DeveloperPortal = () => {
       <div>
         <div className="flex justify-between items-center mb-6">
           <h2 className="text-2xl font-bold text-gray-900 dark:text-white">Your Applications</h2>
-          <button className="flex items-center space-x-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-xl transition-colors">
+          <button
+            type="button"
+            disabled
+            title="OAuth app creation form is not yet available"
+            className="flex items-center space-x-2 bg-blue-600/50 text-white px-4 py-2 rounded-xl cursor-not-allowed"
+          >
             <Plus className="w-5 h-5" />
             <span>Create App</span>
           </button>
         </div>
 
+        {error && (
+          <div className="mb-6 p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm">
+            {error}
+          </div>
+        )}
+
         {loading ? (
           <div>Loading apps...</div>
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {apps.length === 0 ? (
+            {safeApps.length === 0 ? (
               <div className="col-span-full bg-gray-50 dark:bg-gray-800/50 p-12 text-center rounded-2xl border border-dashed border-gray-300 dark:border-gray-700">
                 <Terminal className="w-12 h-12 mx-auto text-gray-400 mb-4" />
                 <h3 className="text-lg font-medium text-gray-900 dark:text-white">No applications yet</h3>
                 <p className="text-gray-500 mt-2">Create your first OAuth application to get started building integrations.</p>
               </div>
             ) : (
-              apps.map(app => (
-                <DeveloperAppCard key={app._id} app={app} />
+              safeApps.map((app, i) => (
+                <DeveloperAppCard key={app._id || i} app={app} />
               ))
             )}
           </div>

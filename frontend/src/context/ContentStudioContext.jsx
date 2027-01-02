@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useCallback } from 'react';
 import api from "../services/apiClient";
+import { extractApiError } from "../utils/roleUtils";
 
 const ContentStudioContext = createContext(null);
 
@@ -14,10 +15,10 @@ export const ContentStudioProvider = ({ children }) => {
   const [activeProject, setActiveProject] = useState(null);
   const [drafts, setDrafts] = useState([]);
   const [activeDraft, setActiveDraft] = useState(null);
-  
+
   const [media, setMedia] = useState([]);
-  const [templates, setTemplates] = useState([]);
-  
+  const [templates] = useState([]);
+
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
@@ -25,57 +26,62 @@ export const ContentStudioProvider = ({ children }) => {
     setLoading(true);
     try {
       const res = await api.get('/content/projects');
-      setProjects(res.data.data);
-    } catch (err) { setError(err.message); }
+      setProjects(Array.isArray(res?.data?.data) ? res.data.data : []);
+    } catch (err) { setError(extractApiError(err, 'Failed to fetch projects')); }
     finally { setLoading(false); }
   }, []);
 
   const createProject = async (data) => {
     try {
       const res = await api.post('/content/projects', data);
-      setProjects([res.data.data, ...projects]);
-      return res.data.data;
-    } catch (err) { setError(err.message); throw err; }
+      const created = res?.data?.data;
+      if (created) setProjects((prev) => [created, ...prev]);
+      return created ?? null;
+    } catch (err) { setError(extractApiError(err, 'Failed to create project')); throw err; }
   };
 
   const fetchDrafts = useCallback(async (projectId) => {
     setLoading(true);
     try {
-      const res = await api.get(`/content/lessons?projectId=${projectId}`);
-      setDrafts(res.data.data);
-    } catch (err) { setError(err.message); }
+      const res = await api.get(`/content/lessons?projectId=${encodeURIComponent(projectId)}`);
+      setDrafts(Array.isArray(res?.data?.data) ? res.data.data : []);
+    } catch (err) { setError(extractApiError(err, 'Failed to fetch drafts')); }
     finally { setLoading(false); }
   }, []);
 
   const createDraft = async (data) => {
     try {
       const res = await api.post('/content/lessons', data);
-      setDrafts([...drafts, res.data.data]);
-      return res.data.data;
-    } catch (err) { setError(err.message); throw err; }
+      const created = res?.data?.data;
+      if (created) setDrafts((prev) => [...prev, created]);
+      return created ?? null;
+    } catch (err) { setError(extractApiError(err, 'Failed to create draft')); throw err; }
   };
 
   const updateDraft = async (draftId, data) => {
     try {
       const res = await api.put(`/content/lessons/${draftId}`, data);
-      setDrafts(drafts.map(d => d._id === draftId ? res.data.data : d));
-      if (activeDraft?._id === draftId) setActiveDraft(res.data.data);
-      return res.data.data;
-    } catch (err) { setError(err.message); throw err; }
+      const updated = res?.data?.data;
+      if (updated) {
+        setDrafts((prev) => prev.map((d) => (d._id === draftId ? updated : d)));
+        if (activeDraft?._id === draftId) setActiveDraft(updated);
+      }
+      return updated ?? null;
+    } catch (err) { setError(extractApiError(err, 'Failed to update draft')); throw err; }
   };
 
   const publishDraft = async (draftId) => {
     try {
       const res = await api.post('/content/publish', { draftId });
       return res.data;
-    } catch (err) { setError(err.message); throw err; }
+    } catch (err) { setError(extractApiError(err, 'Failed to publish draft')); throw err; }
   };
 
   const fetchMedia = useCallback(async () => {
     try {
       const res = await api.get('/content/media');
-      setMedia(res.data.data);
-    } catch (err) { setError(err.message); }
+      setMedia(Array.isArray(res?.data?.data) ? res.data.data : []);
+    } catch (err) { setError(extractApiError(err, 'Failed to fetch media')); }
   }, []);
 
   const value = {

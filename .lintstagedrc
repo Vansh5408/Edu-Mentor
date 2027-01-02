@@ -1,8 +1,5 @@
 {
   "frontend/**/*.{js,jsx}": [
     "cd frontend && npm run lint"
-  ],
-  "backend/**/*.js": [
-    "cd backend && npx eslint --fix"
   ]
 }

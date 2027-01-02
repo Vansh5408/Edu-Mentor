@@ -15,30 +15,42 @@ const logFormat = winston.format.combine(
 );
 
 const transports = [];
+const enableFileLogs = !isTest && (!isProd || process.env.ENABLE_FILE_LOGS === 'true');
 
-if (!isTest) {
-  fs.mkdirSync(logsDir, { recursive: true });
+if (enableFileLogs) {
+  try {
+    fs.mkdirSync(logsDir, { recursive: true });
 
-  transports.push(
-    new DailyRotateFile({
-      filename: path.join(logsDir, 'application-%DATE%.log'),
-      datePattern: 'YYYY-MM-DD',
-      zippedArchive: true,
-      maxSize: '20m',
-      maxFiles: '14d',
-    }),
-    new DailyRotateFile({
-      filename: path.join(logsDir, 'error-%DATE%.log'),
-      datePattern: 'YYYY-MM-DD',
-      level: 'error',
-      zippedArchive: true,
-      maxSize: '20m',
-      maxFiles: '30d',
-    })
-  );
+    transports.push(
+      new DailyRotateFile({
+        filename: path.join(logsDir, 'application-%DATE%.log'),
+        datePattern: 'YYYY-MM-DD',
+        zippedArchive: true,
+        maxSize: '20m',
+        maxFiles: '14d',
+      }),
+      new DailyRotateFile({
+        filename: path.join(logsDir, 'error-%DATE%.log'),
+        datePattern: 'YYYY-MM-DD',
+        level: 'error',
+        zippedArchive: true,
+        maxSize: '20m',
+        maxFiles: '30d',
+      })
+    );
+  } catch (err) {
+    console.warn(`File logging disabled (${err.message}); falling back to console logging.`);
+  }
 }
 
-if (!isProd) {
+if (isProd) {
+  transports.push(
+    new winston.transports.Console({
+      level: process.env.LOG_LEVEL || 'info',
+      format: logFormat,
+    })
+  );
+} else {
   transports.push(
     new winston.transports.Console({
       level: isTest ? (process.env.LOG_LEVEL || 'error') : 'debug',
@@ -48,8 +60,6 @@ if (!isProd) {
       ),
     })
   );
-} else if (transports.length === 0) {
-  transports.push(new winston.transports.Console({ format: logFormat }));
 }
 
 const logger = winston.createLogger({

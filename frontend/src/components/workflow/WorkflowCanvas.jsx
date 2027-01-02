@@ -48,21 +48,17 @@ const WorkflowCanvas = () => {
 
   const addNode = (type) => {
     const newNode = {
-      id: `${type}-${nodes.length + 1}`,
+      id: `${type}-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
       type: 'default',
       position: { x: Math.random() * 200 + 100, y: Math.random() * 200 + 100 },
       data: { label: `${type} node`, nodeType: type, config: {} },
     };
-    setNodes([...nodes, newNode]);
+    setNodes((prev) => [...prev, newNode]);
   };
 
   const updateNodeConfig = (id, newConfig) => {
-    setNodes(nodes.map(n => {
-      if (n.id === id) {
-        return { ...n, data: { ...n.data, config: newConfig } };
-      }
-      return n;
-    }));
+    setNodes((prev) => prev.map(n => (n.id === id ? { ...n, data: { ...n.data, config: newConfig } } : n)));
+    setSelectedNode((prev) => (prev && prev.id === id ? { ...prev, data: { ...prev.data, config: newConfig } } : prev));
   };
 
   const saveWorkflow = async () => {
@@ -115,10 +111,11 @@ const WorkflowCanvas = () => {
         </ReactFlow>
       </div>
       {selectedNode && (
-        <NodeConfigPanel 
-          node={selectedNode} 
-          onClose={() => setSelectedNode(null)} 
-          onUpdate={(newConfig) => updateNodeConfig(selectedNode.id, newConfig)} 
+        <NodeConfigPanel
+          key={selectedNode.id}
+          node={selectedNode}
+          onClose={() => setSelectedNode(null)}
+          onUpdate={(newConfig) => updateNodeConfig(selectedNode.id, newConfig)}
         />
       )}
     </div>

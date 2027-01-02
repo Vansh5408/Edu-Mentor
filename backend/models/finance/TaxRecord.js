@@ -3,7 +3,7 @@ const mongoose = require('mongoose');
 const taxRecordSchema = new mongoose.Schema({
   organizationId: { type: mongoose.Schema.Types.ObjectId, ref: 'Organization', required: true },
   
-  invoiceId: { type: mongoose.Schema.Types.ObjectId, ref: 'Invoice', required: true },
+  invoiceId: { type: mongoose.Schema.Types.ObjectId, ref: 'FinanceInvoice', required: true },
   
   taxType: { type: String, required: true }, 
   ratePercentage: { type: Number, required: true },

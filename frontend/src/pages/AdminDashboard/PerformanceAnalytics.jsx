@@ -9,18 +9,24 @@ const PerformanceAnalytics = () => {
 
   if (loading) return <div className="p-8 text-center text-gray-500">Loading Performance Data...</div>;
 
-  const filteredLogs = (performance || []).filter(log => {
-    const matchesSearch = log.operationName.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesType = filterType === 'All' || log.operationType === filterType;
+  const safePerformance = Array.isArray(performance) ? performance : [];
+  const filteredLogs = safePerformance.filter((log) => {
+    const matchesSearch = (log?.operationName || '').toLowerCase().includes(searchTerm.toLowerCase());
+    const matchesType = filterType === 'All' || log?.operationType === filterType;
     return matchesSearch && matchesType;
   });
 
-  
-  const avgLatency = filteredLogs.length > 0 
-    ? Math.round(filteredLogs.reduce((acc, log) => acc + log.durationMs, 0) / filteredLogs.length) 
+  const avgLatency = filteredLogs.length > 0
+    ? Math.round(filteredLogs.reduce((acc, log) => acc + (Number(log?.durationMs) || 0), 0) / filteredLogs.length)
     : 0;
-    
-  const slowQueries = filteredLogs.filter(log => log.durationMs > 500).length;
+
+  const slowQueries = filteredLogs.filter((log) => (Number(log?.durationMs) || 0) > 500).length;
+
+  const formatTime = (value) => {
+    if (!value) return '—';
+    const d = new Date(value);
+    return Number.isNaN(d.getTime()) ? '—' : d.toLocaleTimeString();
+  };
 
   return (
     <div className="p-6 max-w-7xl mx-auto space-y-6">
@@ -44,7 +50,7 @@ const PerformanceAnalytics = () => {
           <div className="text-4xl font-bold text-gray-900 dark:text-white">{filteredLogs.length}</div>
         </div>
         <div className="bg-white dark:bg-gray-800 p-6 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700">
-          <div className="text-gray-500 font-medium mb-4 flex items-center text-red-500"><Server className="w-5 h-5 mr-2" /> Slow Operations (500ms)</div>
+          <div className="text-gray-500 font-medium mb-4 flex items-center text-red-500"><Server className="w-5 h-5 mr-2" /> Slow Operations (&gt;500ms)</div>
           <div className="text-4xl font-bold text-red-500">{slowQueries}</div>
         </div>
       </div>
@@ -94,11 +100,11 @@ const PerformanceAnalytics = () => {
                     </span>
                   </td>
                   <td className="p-4 text-sm">
-                    <span className={`font-mono ${log.durationMs > 500 ? 'text-red-500 font-bold' : log.durationMs > 200 ? 'text-yellow-600' : 'text-green-600'}`}>
-                      {log.durationMs} ms
+                    <span className={`font-mono ${(Number(log.durationMs) || 0) > 500 ? 'text-red-500 font-bold' : (Number(log.durationMs) || 0) > 200 ? 'text-yellow-600' : 'text-green-600'}`}>
+                      {Number(log.durationMs) || 0} ms
                     </span>
                   </td>
-                  <td className="p-4 text-sm text-gray-500">{new Date(log.timestamp).toLocaleTimeString()}</td>
+                  <td className="p-4 text-sm text-gray-500">{formatTime(log.timestamp)}</td>
                   <td className="p-4">
                     {log.success ? 
                       <span className="w-2 h-2 rounded-full bg-green-500 inline-block"></span> : 

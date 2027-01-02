@@ -26,8 +26,6 @@ module.exports = function tenantPlugin(schema, options) {
     schema.pre('findOne', applyTenantFilter);
     schema.pre('findOneAndUpdate', applyTenantFilter);
     schema.pre('countDocuments', applyTenantFilter);
-    schema.pre('count', applyTenantFilter);
-    schema.pre('update', applyTenantFilter);
     schema.pre('updateOne', applyTenantFilter);
     schema.pre('updateMany', applyTenantFilter);
 

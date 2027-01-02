@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useCallback } from 'react';
 import api from "../services/apiClient";
+import { extractApiError } from "../utils/roleUtils";
 
 const HRContext = createContext(null);
 
@@ -14,7 +15,7 @@ export const HRProvider = ({ children }) => {
   const [leaves, setLeaves] = useState([]);
   const [reviews, setReviews] = useState([]);
   const [dashboardData, setDashboardData] = useState(null);
-  
+
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
@@ -22,38 +23,38 @@ export const HRProvider = ({ children }) => {
     setLoading(true);
     try {
       const res = await api.get('/hr/dashboard');
-      setDashboardData(res.data.data);
-    } catch (err) { setError(err.message); }
+      setDashboardData(res?.data?.data ?? null);
+    } catch (err) { setError(extractApiError(err, 'Failed to load HR dashboard')); }
     finally { setLoading(false); }
   }, []);
 
   const fetchEmployees = useCallback(async () => {
     try {
       const res = await api.get('/hr/employees');
-      setEmployees(res.data.data);
-    } catch (err) { setError(err.message); }
+      setEmployees(Array.isArray(res?.data?.data) ? res.data.data : []);
+    } catch (err) { setError(extractApiError(err, 'Failed to fetch employees')); }
   }, []);
 
   const fetchLeaves = useCallback(async () => {
     try {
       const res = await api.get('/hr/leave');
-      setLeaves(res.data.data);
-    } catch (err) { setError(err.message); }
+      setLeaves(Array.isArray(res?.data?.data) ? res.data.data : []);
+    } catch (err) { setError(extractApiError(err, 'Failed to fetch leave requests')); }
   }, []);
 
   const fetchReviews = useCallback(async () => {
     try {
       const res = await api.get('/hr/performance');
-      setReviews(res.data.data);
-    } catch (err) { setError(err.message); }
+      setReviews(Array.isArray(res?.data?.data) ? res.data.data : []);
+    } catch (err) { setError(extractApiError(err, 'Failed to fetch performance reviews')); }
   }, []);
 
   const recordAttendance = async (action) => {
     setLoading(true);
     try {
-      await api.post('/hr/attendance', { action });
-      alert(`Successfully ${action === 'clockIn' ? 'clocked in' : 'clocked out'}`);
-    } catch (err) { setError(err.message); throw err; }
+      const res = await api.post('/hr/attendance', { action });
+      return res?.data;
+    } catch (err) { setError(extractApiError(err, 'Failed to record attendance')); throw err; }
     finally { setLoading(false); }
   };
 
@@ -62,7 +63,7 @@ export const HRProvider = ({ children }) => {
     try {
       await api.post('/hr/leave', leaveData);
       await fetchLeaves();
-    } catch (err) { setError(err.message); throw err; }
+    } catch (err) { setError(extractApiError(err, 'Failed to submit leave request')); throw err; }
     finally { setLoading(false); }
   };
 
@@ -71,8 +72,8 @@ export const HRProvider = ({ children }) => {
     try {
       const res = await api.post(`/hr/performance/analyze/${userId}`);
       await fetchReviews();
-      return res.data.data;
-    } catch (err) { setError(err.message); throw err; }
+      return res?.data?.data ?? null;
+    } catch (err) { setError(extractApiError(err, 'Failed to analyze burnout')); throw err; }
     finally { setLoading(false); }
   };
 

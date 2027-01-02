@@ -10,7 +10,7 @@ class ContentAuthoringEngine {
       const draft = await LessonDraft.findByIdAndUpdate(
         draftId,
         { ...updateData, $currentDate: { updatedAt: true } },
-        { new: true, runValidators: true }
+        { returnDocument: 'after', runValidators: true }
       );
       return draft;
     } catch (err) {

@@ -223,14 +223,16 @@ const QuestionEditor = ({ onCancel, initialQuestion = null, onSaved = null }) =>
                   className="flex-1 border border-slate-300 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
                   value={opt}
                   onChange={(e) => {
-                    const prevVal = formData.options[idx].trim();
                     const newVal = e.target.value;
-                    const newOpts = [...formData.options];
-                    newOpts[idx] = newVal;
-                    setFormData({
-                      ...formData,
-                      options: newOpts,
-                      correctAnswer: formData.correctAnswer === prevVal ? newVal.trim() : formData.correctAnswer,
+                    setFormData((prev) => {
+                      const prevVal = prev.options[idx].trim();
+                      const newOpts = [...prev.options];
+                      newOpts[idx] = newVal;
+                      return {
+                        ...prev,
+                        options: newOpts,
+                        correctAnswer: prev.correctAnswer === prevVal ? newVal.trim() : prev.correctAnswer,
+                      };
                     });
                   }}
                 />

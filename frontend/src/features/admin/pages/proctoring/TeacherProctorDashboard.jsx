@@ -5,27 +5,35 @@ import { SOCKET_BASE_URL } from '../../../../services/apiClient';
 const TeacherProctorDashboard = ({ examId }) => {
   const [activeSessions, setActiveSessions] = useState([]);
   const [connected, setConnected] = useState(false);
+  const [connectionError, setConnectionError] = useState('');
   const socketRef = useRef(null);
 
   useEffect(() => {
     const token = localStorage.getItem('accessToken');
 
-    socketRef.current = io(`${SOCKET_BASE_URL}/proctoring`, {
+    const socket = io(`${SOCKET_BASE_URL}/proctoring`, {
       auth: { token },
       transports: ['websocket', 'polling'],
       reconnectionAttempts: 3,
     });
+    socketRef.current = socket;
 
-    socketRef.current.on('connect', () => {
+    const handleConnect = () => {
       setConnected(true);
-      if (examId) socketRef.current.emit('monitor_exam', examId);
-    });
+      setConnectionError('');
+      if (examId) socket.emit('monitor_exam', examId);
+    };
 
-    socketRef.current.on('disconnect', () => {
+    const handleDisconnect = () => {
       setConnected(false);
-    });
+    };
 
-    socketRef.current.on('student_event', (payload) => {
+    const handleConnectError = (err) => {
+      setConnected(false);
+      setConnectionError(err?.message || 'Unable to connect to live proctoring server.');
+    };
+
+    const handleStudentEvent = (payload) => {
       if (!payload?.studentId) return;
       setActiveSessions((prev) => {
         const eventType = payload.event?.eventType || 'heartbeat';
@@ -47,10 +55,20 @@ const TeacherProctorDashboard = ({ examId }) => {
           },
         ];
       });
-    });
+    };
+
+    socket.on('connect', handleConnect);
+    socket.on('disconnect', handleDisconnect);
+    socket.on('connect_error', handleConnectError);
+    socket.on('student_event', handleStudentEvent);
 
     return () => {
-      socketRef.current?.disconnect();
+      socket.off('connect', handleConnect);
+      socket.off('disconnect', handleDisconnect);
+      socket.off('connect_error', handleConnectError);
+      socket.off('student_event', handleStudentEvent);
+      socket.disconnect();
+      socketRef.current = null;
     };
   }, [examId]);
 
@@ -71,6 +89,12 @@ const TeacherProctorDashboard = ({ examId }) => {
         </span>
       </div>
 
+      {connectionError && (
+        <div className="mb-5 px-4 py-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-sm">
+          {connectionError}
+        </div>
+      )}
+
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
         {activeSessions.length === 0 ? (
           <div className="col-span-full bg-white p-10 rounded-2xl border border-slate-200 text-center text-slate-500">
@@ -86,7 +110,9 @@ const TeacherProctorDashboard = ({ examId }) => {
               <p className="text-sm text-slate-600">
                 Last Event: <span className="font-semibold text-slate-900">{session.lastEvent}</span>
               </p>
-              <p className="text-xs text-slate-400 mt-2">Updated: {session.updatedAt.toLocaleTimeString()}</p>
+              <p className="text-xs text-slate-400 mt-2">
+                Updated: {session.updatedAt instanceof Date ? session.updatedAt.toLocaleTimeString() : '—'}
+              </p>
 
               {session.lastEvent === 'tab_switch' && (
                 <div className="mt-3 p-2.5 bg-amber-50 text-amber-800 text-xs rounded-lg border border-amber-200 font-medium">

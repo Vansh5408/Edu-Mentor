@@ -27,6 +27,12 @@ const computeRemainingSeconds = (att) => {
   return 1800;
 };
 
+const isAttemptInProgress = (att) => {
+  if (!att) return false;
+  if (!att.status) return true;
+  return String(att.status).toLowerCase().replace(/[\s_-]+/g, '') === 'inprogress';
+};
+
 export const QuizProvider = ({ children }) => {
   const [attempt, setAttempt] = useState(null);
   const [questions, setQuestions] = useState([]);
@@ -39,6 +45,7 @@ export const QuizProvider = ({ children }) => {
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
+  const [autoSaveError, setAutoSaveError] = useState(null);
 
   const attemptRef = useRef(null);
   const answersRef = useRef({});
@@ -46,6 +53,8 @@ export const QuizProvider = ({ children }) => {
   const visitedRef = useRef([]);
   const indexRef = useRef(0);
   const submittingRef = useRef(false);
+  const autoSubmittedRef = useRef(false);
+  const saveSeqRef = useRef(0);
 
   useEffect(() => { attemptRef.current = attempt; }, [attempt]);
   useEffect(() => { answersRef.current = answers; }, [answers]);
@@ -62,15 +71,26 @@ export const QuizProvider = ({ children }) => {
       initialVisited.push(firstQId);
     }
 
+    const normalized = normalizeAnswers(att?.answers);
+    const safeMarked = Array.isArray(att?.markedForReview) ? att.markedForReview : [];
+
+    attemptRef.current = att;
+    answersRef.current = normalized;
+    markedRef.current = safeMarked;
+    visitedRef.current = initialVisited;
+    indexRef.current = safeIndex;
+    autoSubmittedRef.current = false;
+
     setAttempt(att);
     setQuestions(safeQuestions);
     setCurrentQuestionIndex(safeIndex);
-    setAnswers(normalizeAnswers(att?.answers));
-    setMarkedForReview(Array.isArray(att?.markedForReview) ? att.markedForReview : []);
+    setAnswers(normalized);
+    setMarkedForReview(safeMarked);
     setVisitedQuestions(initialVisited);
     setTimeRemaining(computeRemainingSeconds(att));
     setLastResult(null);
     setError(null);
+    setAutoSaveError(null);
 
     if (att?._id) {
       sessionStorage.setItem('edumentor_active_attempt_id', att._id);
@@ -79,8 +99,9 @@ export const QuizProvider = ({ children }) => {
 
   const syncProgress = useCallback(async (override = {}) => {
     const att = attemptRef.current;
-    if (!att?._id || (att.status && att.status !== 'In Progress')) return;
+    if (!att?._id || !isAttemptInProgress(att)) return;
 
+    const seq = ++saveSeqRef.current;
     const payload = {
       currentQuestionIndex: override.currentQuestionIndex ?? indexRef.current,
       answers: override.answers ?? answersRef.current,
@@ -90,13 +111,28 @@ export const QuizProvider = ({ children }) => {
 
     try {
       await quizApi.saveAttemptProgress(att._id, payload);
-    } catch {
+      if (seq === saveSeqRef.current) setAutoSaveError(null);
+    } catch (primaryErr) {
       if (att.quizRef) {
         try {
           await quizApi.autoSave(att.quizRef, payload);
-        } catch (err) {
-          console.error('Auto-save failed', err);
+          if (seq === saveSeqRef.current) setAutoSaveError(null);
+          return;
+        } catch (fallbackErr) {
+          console.error('Auto-save failed', fallbackErr);
+          if (seq === saveSeqRef.current) {
+            setAutoSaveError(
+              fallbackErr?.response?.data?.message || 'Progress auto-save failed. Check your connection.'
+            );
+          }
+          return;
         }
+      }
+      console.error('Auto-save failed', primaryErr);
+      if (seq === saveSeqRef.current) {
+        setAutoSaveError(
+          primaryErr?.response?.data?.message || 'Progress auto-save failed. Check your connection.'
+        );
       }
     }
   }, []);
@@ -123,6 +159,9 @@ export const QuizProvider = ({ children }) => {
       sessionStorage.removeItem('edumentor_active_attempt_id');
       return result;
     } catch (err) {
+      if (isAuto) {
+        autoSubmittedRef.current = false;
+      }
       setError(err.response?.data?.message || 'Failed to submit test.');
       throw err;
     } finally {
@@ -131,23 +170,26 @@ export const QuizProvider = ({ children }) => {
     }
   }, []);
 
-  // Countdown timer with zero stale closures
+  // Countdown timer (pure updater, no side effects)
+  const timerActive = Boolean(attempt && isAttemptInProgress(attempt) && timeRemaining > 0);
   useEffect(() => {
-    if (!attempt || attempt.status !== 'In Progress' || timeRemaining <= 0) return undefined;
+    if (!timerActive) return undefined;
 
     const interval = setInterval(() => {
-      setTimeRemaining((prev) => {
-        if (prev <= 1) {
-          clearInterval(interval);
-          submitQuiz(true).catch((e) => console.error('Auto-submit failed', e));
-          return 0;
-        }
-        return prev - 1;
-      });
+      setTimeRemaining((prev) => (prev <= 1 ? 0 : prev - 1));
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [attempt, timeRemaining > 0, submitQuiz]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [timerActive]);
+
+  // Auto-submit cleanly outside state updater when timer hits 0
+  useEffect(() => {
+    if (!attempt || !isAttemptInProgress(attempt) || timeRemaining !== 0) return;
+    if (autoSubmittedRef.current || submittingRef.current) return;
+
+    autoSubmittedRef.current = true;
+    submitQuiz(true).catch((e) => console.error('Auto-submit failed', e));
+  }, [attempt, timeRemaining, submitQuiz]);
 
   const startDynamicAttempt = useCallback(async (config) => {
     setLoading(true);
@@ -213,51 +255,56 @@ export const QuizProvider = ({ children }) => {
   }, [hydrateState]);
 
   const selectAnswer = useCallback((questionId, optionId, isMulti = false) => {
-    setAnswers((prev) => {
-      const current = prev[questionId] || [];
-      const next = isMulti
-        ? current.includes(optionId)
-          ? current.filter((id) => id !== optionId)
-          : [...current, optionId]
-        : [optionId];
-      const updated = { ...prev, [questionId]: next };
-      syncProgress({ answers: updated });
-      return updated;
-    });
+    const current = answersRef.current[questionId] || [];
+    const next = isMulti
+      ? current.includes(optionId)
+        ? current.filter((id) => id !== optionId)
+        : [...current, optionId]
+      : [optionId];
+    const updated = { ...answersRef.current, [questionId]: next };
+    answersRef.current = updated;
+    setAnswers(updated);
+    syncProgress({ answers: updated });
   }, [syncProgress]);
 
   const clearResponse = useCallback((questionId) => {
-    setAnswers((prev) => {
-      const updated = { ...prev };
-      delete updated[questionId];
-      syncProgress({ answers: updated });
-      return updated;
-    });
+    const updated = { ...answersRef.current };
+    delete updated[questionId];
+    answersRef.current = updated;
+    setAnswers(updated);
+    syncProgress({ answers: updated });
   }, [syncProgress]);
 
   const toggleReviewMark = useCallback((questionId) => {
-    setMarkedForReview((prev) => {
-      const updated = prev.includes(questionId)
-        ? prev.filter((id) => id !== questionId)
-        : [...prev, questionId];
-      syncProgress({ markedForReview: updated });
-      return updated;
-    });
+    const prev = markedRef.current;
+    const updated = prev.includes(questionId)
+      ? prev.filter((id) => id !== questionId)
+      : [...prev, questionId];
+    markedRef.current = updated;
+    setMarkedForReview(updated);
+    syncProgress({ markedForReview: updated });
   }, [syncProgress]);
 
   const goToQuestion = useCallback((index) => {
     const qList = questions;
     if (index < 0 || index >= qList.length) return;
     const qId = qList[index]?._id || qList[index]?.id;
-    setVisitedQuestions((prev) => {
-      const updated = qId && !prev.includes(qId) ? [...prev, qId] : prev;
-      syncProgress({ currentQuestionIndex: index, visitedQuestions: updated });
-      return updated;
-    });
+    const prev = visitedRef.current;
+    const updated = qId && !prev.includes(qId) ? [...prev, qId] : prev;
+    visitedRef.current = updated;
+    indexRef.current = index;
+    setVisitedQuestions(updated);
     setCurrentQuestionIndex(index);
+    syncProgress({ currentQuestionIndex: index, visitedQuestions: updated });
   }, [questions, syncProgress]);
 
   const resetQuizState = useCallback(() => {
+    attemptRef.current = null;
+    answersRef.current = {};
+    markedRef.current = [];
+    visitedRef.current = [];
+    indexRef.current = 0;
+    autoSubmittedRef.current = false;
     setAttempt(null);
     setQuestions([]);
     setCurrentQuestionIndex(0);
@@ -266,6 +313,7 @@ export const QuizProvider = ({ children }) => {
     setVisitedQuestions([]);
     setTimeRemaining(0);
     setError(null);
+    setAutoSaveError(null);
   }, []);
 
   return (
@@ -282,6 +330,7 @@ export const QuizProvider = ({ children }) => {
         loading,
         submitting,
         error,
+        autoSaveError,
         startDynamicAttempt,
         startAttempt,
         loadAttempt,

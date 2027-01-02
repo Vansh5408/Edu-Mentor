@@ -28,18 +28,25 @@ class ExamEngine {
     questions.forEach(q => { questionMap[q._id.toString()] = q; });
 
     for (let response of attempt.responses) {
+       if (!response.questionId) continue;
        const question = questionMap[response.questionId.toString()];
        if (!question) continue;
 
-       const qMarks = question.metadata.marks || 1;
-       const qNegMarks = question.metadata.negativeMarks || 0;
+       const qMarks = question.metadata?.marks ?? 1;
+       const qNegMarks = question.metadata?.negativeMarks ?? 0;
        totalMarks += qMarks;
 
-       if (response.answer) {
+       const isAnswered =
+         response.answer !== undefined &&
+         response.answer !== null &&
+         response.answer !== '' &&
+         !(Array.isArray(response.answer) && response.answer.length === 0);
+
+       if (isAnswered) {
            attemptedCount++;
-           const isCorrect = this._evaluateAnswer(response.answer, question.content.correctAnswer, question.type);
+           const isCorrect = this._evaluateAnswer(response.answer, question.content?.correctAnswer, question.type);
            response.isCorrect = isCorrect;
-           
+
            if (isCorrect) {
                response.marksAwarded = qMarks;
                marksObtained += qMarks;
@@ -55,14 +62,12 @@ class ExamEngine {
        }
     }
 
-    
     attempt.status = 'submitted';
     attempt.endTime = new Date();
     await attempt.save();
 
-    
     const percentage = totalMarks > 0 ? (marksObtained / totalMarks) * 100 : 0;
-    const isPass = percentage >= (exam.passingPercentage || 40);
+    const isPass = percentage >= (exam?.passingPercentage ?? 40);
 
     const result = new ExamResult({
         attemptId: attempt._id,
@@ -87,9 +92,8 @@ class ExamEngine {
     if (questionType === 'multiple_choice' || questionType === 'true_false') {
         return studentAnswer === correctAnswer;
     }
-    
-    
-    return studentAnswer == correctAnswer; 
+
+    return studentAnswer === correctAnswer;
   }
 
 }

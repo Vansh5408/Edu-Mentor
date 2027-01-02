@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useCallback } from 'react';
 import { aiopsApi } from '../services/aiopsApi';
+import { extractApiError } from '../utils/roleUtils';
 
 const AIOpsContext = createContext();
 
@@ -16,10 +17,11 @@ export const AIOpsProvider = ({ children }) => {
   const fetchDashboard = useCallback(async () => {
     try {
       setLoading(true);
+      setError(null);
       const res = await aiopsApi.getDashboard();
       setDashboardMetrics(res?.data ?? null);
     } catch (err) {
-      setError(err.message || 'Failed to load AIOps dashboard');
+      setError(extractApiError(err, 'Failed to load AIOps dashboard'));
     } finally {
       setLoading(false);
     }

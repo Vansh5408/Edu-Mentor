@@ -13,22 +13,56 @@ const ROLE_OPTIONS = [
   { label: 'Admin', value: 'Admin', desc: 'Platform & analytics' },
 ];
 
+const REMEMBERED_EMAIL_KEY = 'edumentor_remembered_email';
+const REMEMBERED_ROLE_KEY = 'edumentor_remembered_role';
+const ALLOWED_ROLES = new Set(['Student', 'Teacher', 'Admin']);
+
+const readStorage = (key) => {
+  try {
+    return localStorage.getItem(key) || '';
+  } catch {
+    return '';
+  }
+};
+
+const writeStorage = (key, value) => {
+  try {
+    if (value) localStorage.setItem(key, value);
+    else localStorage.removeItem(key);
+  } catch {
+    // Ignore storage quota/privacy-mode errors
+  }
+};
+
 const Login = () => {
-  const { register, handleSubmit, formState: { errors } } = useForm();
+  const initialRememberedEmail = readStorage(REMEMBERED_EMAIL_KEY);
+  const initialRememberedRole = readStorage(REMEMBERED_ROLE_KEY);
+  const { register, handleSubmit, formState: { errors } } = useForm({
+    defaultValues: { email: initialRememberedEmail },
+  });
   const { login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [errorMsg, setErrorMsg] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
-  const [role, setRole] = useState('Student');
+  const [rememberMe, setRememberMe] = useState(Boolean(initialRememberedEmail));
+  const [role, setRole] = useState(ALLOWED_ROLES.has(initialRememberedRole) ? initialRememberedRole : 'Student');
 
   const onSubmit = async (data) => {
     setIsLoading(true);
     setErrorMsg('');
+    const trimmedEmail = data.email.trim();
     try {
-      const res = await login(data.email.trim(), data.password, role);
+      const res = await login(trimmedEmail, data.password, role);
       const actualRole = res?.data?.user?.role || res?.user?.role || role;
+      if (rememberMe) {
+        writeStorage(REMEMBERED_EMAIL_KEY, trimmedEmail);
+        writeStorage(REMEMBERED_ROLE_KEY, ALLOWED_ROLES.has(role) ? role : 'Student');
+      } else {
+        writeStorage(REMEMBERED_EMAIL_KEY, '');
+        writeStorage(REMEMBERED_ROLE_KEY, '');
+      }
       const fromPath = location.state?.from?.pathname;
       const normalized = normalizeRole(actualRole);
 
@@ -181,9 +215,11 @@ const Login = () => {
                     id="remember-me"
                     name="remember-me"
                     type="checkbox"
+                    checked={rememberMe}
+                    onChange={(e) => setRememberMe(e.target.checked)}
                     className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-slate-300 rounded"
                   />
-                  <span>Remember me</span>
+                  <span>Remember email</span>
                 </label>
 
                 <Link to="/forgot-password" className="font-semibold text-indigo-600 hover:text-indigo-700">

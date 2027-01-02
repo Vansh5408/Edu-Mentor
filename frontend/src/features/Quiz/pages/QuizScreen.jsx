@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   FiClock, FiFlag, FiChevronLeft, FiChevronRight, FiCheckCircle,
@@ -20,25 +20,28 @@ const QuizScreen = () => {
   const navigate = useNavigate();
   const {
     attempt, questions, currentQuestionIndex, answers, markedForReview,
-    visitedQuestions, timeRemaining, loading, submitting, error,
+    visitedQuestions, timeRemaining, loading, submitting, error, autoSaveError,
     loadAttempt, selectAnswer, clearResponse, toggleReviewMark, goToQuestion, submitQuiz,
   } = useQuiz();
 
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [submitError, setSubmitError] = useState('');
+  const manualSubmitNavRef = useRef(false);
+  const lastRequestedAttemptRef = useRef(null);
 
-  // Recover attempt on refresh
+  // Recover attempt on refresh without loading an unrelated attempt for a different :quizId
   useEffect(() => {
-    const activeId = attemptId || (!attempt ? sessionStorage.getItem('edumentor_active_attempt_id') : null);
-    if (activeId && (!attempt || attempt._id !== activeId)) {
-      loadAttempt(activeId).catch(() => {});
-    }
-  }, [attemptId]); // eslint-disable-line react-hooks/exhaustive-deps
+    const activeId = attemptId || (!quizId && !attempt ? sessionStorage.getItem('edumentor_active_attempt_id') : null);
+    if (!activeId) return;
+    if (attempt?._id === activeId || lastRequestedAttemptRef.current === activeId) return;
+    lastRequestedAttemptRef.current = activeId;
+    loadAttempt(activeId).catch(() => {});
+  }, [attemptId, quizId, attempt, loadAttempt]);
 
-  // Redirect once submitted or auto-submitted
+  // Redirect once submitted or auto-submitted (skip while manual submit navigates with result state)
   useEffect(() => {
-    if (!attempt) return;
+    if (!attempt || manualSubmitNavRef.current) return;
     if (attempt.status === 'Submitted' || attempt.status === 'Auto-Submitted') {
       const target = attempt._id
         ? `/student/quiz/result/${attempt._id}`
@@ -86,6 +89,7 @@ const QuizScreen = () => {
 
   const handleConfirmSubmit = async () => {
     setSubmitError('');
+    manualSubmitNavRef.current = true;
     try {
       const result = await submitQuiz(false);
       setConfirmOpen(false);
@@ -95,6 +99,7 @@ const QuizScreen = () => {
         : `/student/quiz/${attempt.quizRef || quizId}/result`;
       navigate(targetUrl, { state: { result }, replace: true });
     } catch (err) {
+      manualSubmitNavRef.current = false;
       setSubmitError(err.response?.data?.message || 'Submission failed. Please retry.');
     }
   };
@@ -228,12 +233,17 @@ const QuizScreen = () => {
         {/* Question Card */}
         <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
           <div className="max-w-3xl mx-auto space-y-5">
+            {autoSaveError && (
+              <div className="bg-amber-50 border border-amber-200 text-amber-800 px-4 py-2.5 rounded-xl text-xs font-medium">
+                {autoSaveError}
+              </div>
+            )}
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <span className="px-3 py-1 rounded-full bg-indigo-600 text-white text-xs font-extrabold">
                   Question {currentQuestionIndex + 1} of {questions.length}
                 </span>
-                {currentQ.difficulty && (
+                {currentQ?.difficulty && (
                   <span
                     className={`px-2.5 py-1 rounded-full text-xs font-bold ${
                       String(currentQ.difficulty).toLowerCase() === 'hard'
@@ -248,26 +258,29 @@ const QuizScreen = () => {
                 )}
               </div>
               <span className="text-xs font-bold text-slate-500">
-                +{currentQ.marks || 1} mark{(currentQ.marks || 1) > 1 ? 's' : ''}
+                +{currentQ?.marks || 1} mark{(currentQ?.marks || 1) > 1 ? 's' : ''}
               </span>
             </div>
 
             <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8 space-y-6">
-              {currentQ.chapter && (
+              {currentQ?.chapter && (
                 <p className="text-xs font-bold uppercase tracking-wider text-indigo-600">
                   {currentQ.chapter}
                 </p>
               )}
 
               <p className="text-base sm:text-lg font-semibold text-slate-900 leading-relaxed whitespace-pre-wrap">
-                {currentQ.questionText}
+                {currentQ?.questionText}
               </p>
 
               <div className="space-y-3">
-                {(currentQ.options || []).map((opt, idx) => {
-                  const optId = opt._id ?? opt.id ?? opt.text ?? String(idx);
-                  const optText = typeof opt === 'string' ? opt : opt.text;
-                  const isSelected = selectedOptions.includes(optId) || selectedOptions.includes(optText);
+                {(currentQ?.options || []).map((opt, idx) => {
+                  const hasExplicitId = opt && typeof opt === 'object' && (opt._id ?? opt.id) !== undefined && (opt._id ?? opt.id) !== null;
+                  const optId = hasExplicitId ? (opt._id ?? opt.id) : (typeof opt === 'string' ? opt : opt?.text ?? String(idx));
+                  const optText = typeof opt === 'string' ? opt : opt?.text;
+                  const isSelected = hasExplicitId
+                    ? selectedOptions.includes(optId)
+                    : selectedOptions.includes(optText);
                   const letter = String.fromCharCode(65 + idx);
 
                   return (

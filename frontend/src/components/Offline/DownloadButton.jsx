@@ -5,8 +5,9 @@ import { FiDownload, FiCheck, FiX, FiLoader } from 'react-icons/fi';
 const DownloadButton = ({ contentId }) => {
   const { downloads, downloadProgress, downloadContent, deleteDownload } = useOffline();
 
-  const downloadState = downloads.find(d => d.contentId === contentId);
-  const progress = downloadProgress[contentId];
+  const safeDownloads = Array.isArray(downloads) ? downloads : [];
+  const downloadState = safeDownloads.find(d => d.contentId === contentId);
+  const progress = downloadProgress?.[contentId];
 
   const handleDownload = async () => {
     try {
@@ -17,7 +18,11 @@ const DownloadButton = ({ contentId }) => {
   };
 
   const handleDelete = async () => {
-    await deleteDownload(contentId);
+    try {
+      await deleteDownload(contentId);
+    } catch (error) {
+      console.error(error);
+    }
   };
 
   if (downloadState?.status === 'downloading') {

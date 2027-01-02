@@ -1,17 +1,50 @@
 const Course = require('../models/Course/Course');
 const AppError = require('../utils/AppError');
 
+const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const ALLOWED_COURSE_FIELDS = [
+  'title',
+  'description',
+  'thumbnail',
+  'bannerImage',
+  'board',
+  'classLevel',
+  'subject',
+  'classRef',
+  'subjectRef',
+  'difficultyLevel',
+  'language',
+  'duration',
+  'status',
+  'published',
+  'isPublished'
+];
+
+const pickAllowed = (source, allowedKeys) => {
+  const result = {};
+  if (!source || typeof source !== 'object' || Array.isArray(source)) return result;
+  for (const key of allowedKeys) {
+    if (Object.prototype.hasOwnProperty.call(source, key) && source[key] !== undefined) {
+      result[key] = source[key];
+    }
+  }
+  return result;
+};
+
 const createCourse = async (courseData, teacherId) => {
-  const course = new Course({ ...courseData, teacherRef: teacherId });
+  const payload = pickAllowed(courseData, ALLOWED_COURSE_FIELDS);
+  const course = new Course({ ...payload, teacherRef: teacherId });
   await course.save();
   return course;
 };
 
 const updateCourse = async (courseId, teacherId, updateData) => {
+  const payload = pickAllowed(updateData, ALLOWED_COURSE_FIELDS);
   const course = await Course.findOneAndUpdate(
     { _id: courseId, teacherRef: teacherId },
-    { $set: updateData },
-    { new: true, runValidators: true }
+    { $set: payload },
+    { returnDocument: 'after', runValidators: true }
   );
   if (!course) throw new AppError('Course not found or unauthorized', 404);
   return course;
@@ -26,8 +59,8 @@ const deleteCourse = async (courseId, teacherId) => {
 const publishCourse = async (courseId, teacherId, isPublished = true) => {
   const course = await Course.findOneAndUpdate(
     { _id: courseId, teacherRef: teacherId },
-    { $set: { published: isPublished, status: isPublished ? 'Published' : 'Draft' } },
-    { new: true }
+    { $set: { published: Boolean(isPublished), isPublished: Boolean(isPublished), status: isPublished ? 'Published' : 'Draft' } },
+    { returnDocument: 'after', runValidators: true }
   );
   if (!course) throw new AppError('Course not found or unauthorized', 404);
   return course;
@@ -46,26 +79,30 @@ const getAllCourses = async (query = {}) => {
   
   const filter = { published: true, status: 'Published' };
   
-  if (search) {
-    filter.title = { $regex: search, $options: 'i' };
+  if (typeof search === 'string' && search.trim()) {
+    filter.title = { $regex: escapeRegex(search.trim()), $options: 'i' };
   }
-  if (classRef) filter.classRef = classRef;
-  if (subjectRef) filter.subjectRef = subjectRef;
-  if (difficultyLevel && difficultyLevel !== 'All') filter.difficultyLevel = difficultyLevel;
+  if (typeof classRef === 'string' && classRef.trim()) filter.classRef = classRef.trim();
+  if (typeof subjectRef === 'string' && subjectRef.trim()) filter.subjectRef = subjectRef.trim();
+  if (typeof difficultyLevel === 'string' && difficultyLevel.trim() && difficultyLevel !== 'All') {
+    filter.difficultyLevel = difficultyLevel.trim();
+  }
 
-  const skip = (page - 1) * limit;
+  const safePage = Math.max(1, parseInt(page, 10) || 1);
+  const safeLimit = Math.min(100, Math.max(1, parseInt(limit, 10) || 10));
+  const skip = (safePage - 1) * safeLimit;
 
   const courses = await Course.find(filter)
     .populate('teacherRef', 'fullName profileImage')
     .populate('classRef', 'name number')
     .populate('subjectRef', 'name')
     .skip(skip)
-    .limit(Number(limit))
+    .limit(safeLimit)
     .sort({ createdAt: -1 });
 
   const total = await Course.countDocuments(filter);
 
-  return { courses, total, page: Number(page), totalPages: Math.ceil(total / limit) };
+  return { courses, total, page: safePage, totalPages: Math.ceil(total / safeLimit) };
 };
 
 const getCourseDetails = async (courseId) => {

@@ -14,7 +14,7 @@ class StudentRepository {
   }
 
   async updateById(id, data) {
-    return await Student.findByIdAndUpdate(id, data, { new: true });
+    return await Student.findByIdAndUpdate(id, data, { returnDocument: 'after' });
   }
 }
 

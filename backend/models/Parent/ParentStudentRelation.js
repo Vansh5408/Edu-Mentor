@@ -2,7 +2,7 @@ const mongoose = require('mongoose');
 
 const parentStudentRelationSchema = new mongoose.Schema({
   parentRef: { type: mongoose.Schema.Types.ObjectId, ref: 'Parent', required: true },
-  studentRef: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  studentRef: { type: mongoose.Schema.Types.ObjectId, ref: 'Student', required: true },
   
   relationType: { type: String, enum: ['Father', 'Mother', 'Guardian', 'Other'], default: 'Guardian' },
   

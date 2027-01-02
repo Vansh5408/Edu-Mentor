@@ -36,19 +36,32 @@ const QuizBuilder = () => {
         const list = Array.isArray(payload) ? payload : payload.courses || [];
         setCourses(Array.isArray(list) ? list : []);
       })
-      .catch(() => {});
+      .catch((err) => {
+        setError(err?.response?.data?.message || err?.message || 'Unable to load courses for linking.');
+      });
   }, [courseId]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    const maxMarks = Number(formData.maximumMarks);
+    const passMarks = Number(formData.passingMarks);
+    if (Number.isNaN(maxMarks) || maxMarks < 1) {
+      setError('Maximum marks must be at least 1.');
+      return;
+    }
+    if (Number.isNaN(passMarks) || passMarks < 0 || passMarks > maxMarks) {
+      setError('Passing marks must be between 0 and maximum marks.');
+      return;
+    }
+
     setLoading(true);
     setError('');
     try {
       const payload = {
         ...formData,
         duration: Number(formData.duration),
-        maximumMarks: Number(formData.maximumMarks),
-        passingMarks: Number(formData.passingMarks),
+        maximumMarks: maxMarks,
+        passingMarks: passMarks,
         negativeMarksPerQuestion: formData.negativeMarking ? Number(formData.negativeMarksPerQuestion) : 0,
         status: formData.isPublished ? 'Published' : 'Draft',
       };

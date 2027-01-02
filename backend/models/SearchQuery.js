@@ -6,7 +6,7 @@ const searchQuerySchema = new mongoose.Schema({
   detectedIntent: { type: String, enum: ['Learn', 'Practice', 'Find Person', 'General Info', 'Unknown'], default: 'Unknown' },
   filtersApplied: { type: mongoose.Schema.Types.Mixed },
   resultsCount: { type: Number, default: 0 },
-  topResultClicked: { type: mongoose.Schema.Types.ObjectId, ref: 'SearchIndex' },
+  topResultClicked: { type: mongoose.Schema.Types.ObjectId, ref: 'IntelligentSearchIndex' },
   latencyMs: { type: Number },
   language: { type: String, default: 'en' },
   isVoiceQuery: { type: Boolean, default: false }

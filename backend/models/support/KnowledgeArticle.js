@@ -19,4 +19,4 @@ const knowledgeArticleSchema = new mongoose.Schema({
 
 knowledgeArticleSchema.index({ title: 'text', content: 'text', tags: 'text' });
 
-module.exports = mongoose.models.KnowledgeArticle || mongoose.model('KnowledgeArticle', knowledgeArticleSchema);
+module.exports = mongoose.models.SupportKnowledgeArticle || mongoose.model('SupportKnowledgeArticle', knowledgeArticleSchema);

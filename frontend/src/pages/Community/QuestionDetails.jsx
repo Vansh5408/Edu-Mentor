@@ -22,24 +22,35 @@ const QuestionDetails = () => {
     if (!newAnswer.trim()) return;
     
     setSubmitting(true);
-    const success = await addPostAnswer(id, { content: newAnswer });
-    setSubmitting(false);
-    if (success) setNewAnswer('');
+    try {
+      const success = await addPostAnswer(id, { content: newAnswer });
+      if (success) setNewAnswer('');
+    } catch (err) {
+      console.error('Failed to submit answer:', err);
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const handleAskAI = async () => {
     setAiLoading(true);
-    await requestAIAssistance(id);
-    setAiLoading(false);
+    try {
+      await requestAIAssistance(id);
+    } catch (err) {
+      console.error('Failed to ask AI:', err);
+    } finally {
+      setAiLoading(false);
+    }
   };
 
   if (loading && !currentPost) {
     return <div className="flex justify-center py-20"><FiLoader className="animate-spin text-4xl text-blue-500" /></div>;
   }
 
-  if (!currentPost) return <div className="text-center py-20 text-xl font-bold">Post not found</div>;
+  if (!currentPost?.post) return <div className="text-center py-20 text-xl font-bold">Post not found</div>;
 
-  const { post, answers = [] } = currentPost;
+  const { post } = currentPost;
+  const answers = Array.isArray(currentPost.answers) ? currentPost.answers : [];
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-900 py-8 px-4 sm:px-6 lg:px-8">

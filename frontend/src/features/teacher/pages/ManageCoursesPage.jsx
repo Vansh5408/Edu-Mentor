@@ -14,7 +14,7 @@ const ManageCoursesPage = () => {
     setLoading(true);
     setError('');
     try {
-      const res = await courseApi.getAllCourses();
+      const res = await courseApi.getAllCourses({ includeDrafts: true });
       const payload = res?.data?.data ?? res?.data ?? [];
       const list = Array.isArray(payload) ? payload : payload.courses || [];
       setCourses(Array.isArray(list) ? list : []);

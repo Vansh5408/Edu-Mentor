@@ -14,9 +14,11 @@ const LessonCreator = () => {
   const [formData, setFormData] = useState({
     title: '',
     description: '',
+    chapterRef: '',
     topicRef: '',
     sequenceNumber: 1,
   });
+  const [selectedNode, setSelectedNode] = useState('');
 
   const [videoFile, setVideoFile] = useState(null);
   const [videoUrl, setVideoUrl] = useState('');
@@ -36,9 +38,23 @@ const LessonCreator = () => {
     if (courseId) fetchCurriculum();
   }, [courseId]);
 
+  const handleNodeChange = (value) => {
+    setSelectedNode(value);
+    if (!value) {
+      setFormData((prev) => ({ ...prev, chapterRef: '', topicRef: '' }));
+      return;
+    }
+    const [kind, chapterId, topicId] = value.split(':');
+    if (kind === 'topic') {
+      setFormData((prev) => ({ ...prev, chapterRef: chapterId || '', topicRef: topicId || '' }));
+    } else {
+      setFormData((prev) => ({ ...prev, chapterRef: chapterId || '', topicRef: '' }));
+    }
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!formData.topicRef) {
+    if (!formData.chapterRef && !formData.topicRef) {
       setError('Please select a chapter/topic to attach this lesson to.');
       return;
     }
@@ -46,11 +62,16 @@ const LessonCreator = () => {
     setLoading(true);
     setError('');
     try {
-      const lessonRes = await apiClient.post('/lessons', {
-        ...formData,
+      const lessonPayload = {
+        title: formData.title,
+        description: formData.description,
+        sequenceNumber: formData.sequenceNumber,
         courseRef: courseId,
-        chapterRef: formData.topicRef,
-      });
+      };
+      if (formData.chapterRef) lessonPayload.chapterRef = formData.chapterRef;
+      if (formData.topicRef) lessonPayload.topicRef = formData.topicRef;
+
+      const lessonRes = await apiClient.post('/lessons', lessonPayload);
       const lessonId = lessonRes?.data?.data?._id;
 
       if (lessonId && (videoFile || videoUrl)) {
@@ -60,18 +81,14 @@ const LessonCreator = () => {
         } else {
           videoData.append('videoUrl', videoUrl);
         }
-        await apiClient.post(`/lessons/${lessonId}/video`, videoData, {
-          headers: { 'Content-Type': 'multipart/form-data' },
-        });
+        await apiClient.post(`/lessons/${lessonId}/video`, videoData);
       }
 
       if (lessonId && notesFile) {
         const notesData = new FormData();
         notesData.append('notes', notesFile);
         notesData.append('title', `${formData.title} Notes`);
-        await apiClient.post(`/lessons/${lessonId}/notes`, notesData, {
-          headers: { 'Content-Type': 'multipart/form-data' },
-        });
+        await apiClient.post(`/lessons/${lessonId}/notes`, notesData);
       }
 
       navigate('/teacher/dashboard/courses');
@@ -118,8 +135,8 @@ const LessonCreator = () => {
                 <label className="text-sm font-medium text-slate-700">Assign to Chapter / Topic</label>
                 <select
                   className="w-full px-4 py-2 border border-slate-300 rounded-lg bg-white"
-                  value={formData.topicRef}
-                  onChange={(e) => setFormData({ ...formData, topicRef: e.target.value })}
+                  value={selectedNode}
+                  onChange={(e) => handleNodeChange(e.target.value)}
                   required
                 >
                   <option value="">Select Chapter or Topic...</option>
@@ -127,11 +144,11 @@ const LessonCreator = () => {
                     chap.topics && chap.topics.length > 0 ? (
                       <optgroup key={chap._id} label={chap.title}>
                         {chap.topics.map((topic) => (
-                          <option key={topic._id} value={topic._id}>{topic.title}</option>
+                          <option key={topic._id} value={`topic:${chap._id}:${topic._id}`}>{topic.title}</option>
                         ))}
                       </optgroup>
                     ) : (
-                      <option key={chap._id} value={chap._id}>{chap.title}</option>
+                      <option key={chap._id} value={`chapter:${chap._id}`}>{chap.title}</option>
                     )
                   )}
                 </select>

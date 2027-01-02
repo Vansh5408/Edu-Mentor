@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useSearch } from '../../context/SearchContext';
 import SearchFilters from '../../components/Search/SearchFilters';
@@ -7,28 +7,38 @@ import GlobalSearchBar from '../../components/Search/GlobalSearchBar';
 import { FiAlertCircle, FiLoader } from 'react-icons/fi';
 
 const SearchResults = () => {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const q = searchParams.get('q');
+  const lastFetchedQRef = useRef(undefined);
   
   const { 
-    query, setQuery, performSearch, results, loading, pagination, setSortBy, sortBy 
+    query, setQuery, setFilters, performSearch, results, loading, pagination, setSortBy, sortBy, error 
   } = useSearch();
 
+  const safeResults = Array.isArray(results) ? results : [];
+  const totalResults = pagination?.total ?? 0;
+
   useEffect(() => {
-    if (q && q !== query) {
-      setQuery(q);
-      performSearch(q);
-    } else if (q === null && !query) {
-       
-       performSearch('');
+    const normalizedQ = q ?? '';
+    if (lastFetchedQRef.current !== normalizedQ) {
+      lastFetchedQRef.current = normalizedQ;
+      setQuery(normalizedQ);
+      performSearch(normalizedQ);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q]);
+  }, [q, setQuery, performSearch]);
 
   const handleSortChange = (e) => {
     const newSort = e.target.value;
     setSortBy(newSort);
     performSearch(query, undefined, newSort);
+  };
+
+  const handleClearAll = () => {
+    lastFetchedQRef.current = '';
+    setQuery('');
+    setFilters({});
+    setSearchParams({});
+    performSearch('', {});
   };
 
   return (
@@ -49,7 +59,7 @@ const SearchResults = () => {
             <div className="flex flex-col sm:flex-row justify-between items-center mb-6">
               <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-4 sm:mb-0">
                 {q ? `Results for "${q}"` : 'All Results'} 
-                <span className="text-sm font-normal text-gray-500 ml-2">({pagination.total} found)</span>
+                <span className="text-sm font-normal text-gray-500 ml-2">({totalResults} found)</span>
               </h2>
               
               <div className="flex items-center gap-2">
@@ -67,15 +77,21 @@ const SearchResults = () => {
               </div>
             </div>
 
+            {error && (
+              <div className="mb-4 bg-red-50 border border-red-200 text-red-700 rounded-xl p-4 text-sm">
+                {error}
+              </div>
+            )}
+
             {loading ? (
               <div className="flex flex-col items-center justify-center py-20">
                 <FiLoader className="text-4xl text-blue-500 animate-spin mb-4" />
                 <p className="text-gray-500">Searching the knowledge base...</p>
               </div>
-            ) : results.length > 0 ? (
+            ) : safeResults.length > 0 ? (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-1 gap-4">
-                {results.map((result) => (
-                  <SearchResultCard key={result._id} result={result} />
+                {safeResults.map((result, i) => (
+                  <SearchResultCard key={result._id || i} result={result} />
                 ))}
               </div>
             ) : (
@@ -84,7 +100,7 @@ const SearchResults = () => {
                 <h3 className="text-xl font-bold text-gray-900 dark:text-white mb-2">No results found</h3>
                 <p className="text-gray-500 mb-6">We couldn't find any matches for your search. Try adjusting your filters or search terms.</p>
                 <button 
-                  onClick={() => performSearch('')}
+                  onClick={handleClearAll}
                   className="px-6 py-2 bg-blue-50 dark:bg-blue-900/20 text-blue-600 rounded-lg font-medium hover:bg-blue-100 transition-colors"
                 >
                   Clear all filters

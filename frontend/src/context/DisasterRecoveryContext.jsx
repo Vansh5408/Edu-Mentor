@@ -42,9 +42,14 @@ export const DisasterRecoveryProvider = ({ children }) => {
   };
 
   useEffect(() => {
+    if (!localStorage.getItem('accessToken')) {
+      setLoading(false);
+      return;
+    }
     fetchData();
-    
+
     const interval = setInterval(() => {
+      if (!localStorage.getItem('accessToken')) return;
       api.get('/disaster/health').then(res => setHealth(res?.data?.data ?? null)).catch(console.error);
     }, 30000);
     return () => clearInterval(interval);

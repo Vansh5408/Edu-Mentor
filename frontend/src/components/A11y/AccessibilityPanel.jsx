@@ -44,7 +44,7 @@ const AccessibilityPanel = () => {
                 onClick={() => setFontSize(size)}
                 className={`flex-1 py-2 text-sm font-medium rounded-lg border ${fontSize === size ? 'bg-blue-600 text-white border-blue-600' : 'bg-gray-50 dark:bg-gray-900 text-gray-600 dark:text-gray-300 border-gray-200 dark:border-gray-700 hover:bg-gray-100 dark:hover:bg-gray-700'}`}
               >
-                {size === 'small' ? 'A-' : size === 'xlarge' ? 'A+' : 'A'}
+                {size === 'small' ? 'A-' : size === 'medium' ? 'A' : size === 'large' ? 'A+' : 'A++'}
               </button>
             ))}
           </div>

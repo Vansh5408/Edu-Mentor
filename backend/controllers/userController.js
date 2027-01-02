@@ -28,6 +28,20 @@ const pickAllowedFields = (body, role) => {
     }
   }
 
+  if (
+    role === 'Teacher' &&
+    updates.experience === undefined &&
+    body.experienceYears !== undefined &&
+    body.experienceYears !== '' &&
+    Number.isFinite(Number(body.experienceYears))
+  ) {
+    updates.experience = Number(body.experienceYears);
+  }
+
+  if (role === 'Parent' && updates.phone === undefined && typeof body.phoneNumber === 'string' && body.phoneNumber.trim()) {
+    updates.phone = body.phoneNumber.trim();
+  }
+
   if (typeof updates.fullName === 'string' && updates.fullName.trim()) {
     updates.fullName = updates.fullName.trim();
     updates.name = updates.fullName;

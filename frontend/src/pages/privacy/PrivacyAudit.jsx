@@ -3,10 +3,17 @@ import { usePrivacy } from '../../context/PrivacyContext';
 
 const PrivacyAudit = () => {
   const { auditLogs, fetchAuditLogs } = usePrivacy();
+  const safeAuditLogs = Array.isArray(auditLogs) ? auditLogs : [];
 
   useEffect(() => {
     fetchAuditLogs();
-  }, []);
+  }, [fetchAuditLogs]);
+
+  const formatDateTime = (value) => {
+    if (!value) return '—';
+    const d = new Date(value);
+    return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString();
+  };
 
   return (
     <div className="p-8 max-w-6xl mx-auto space-y-8">
@@ -28,9 +35,9 @@ const PrivacyAudit = () => {
               </tr>
             </thead>
             <tbody>
-              {auditLogs.map(log => (
-                <tr key={log._id} className="bg-white border-b hover:bg-gray-50">
-                  <td className="px-6 py-4">{new Date(log.createdAt).toLocaleString()}</td>
+              {safeAuditLogs.map((log, idx) => (
+                <tr key={log._id || idx} className="bg-white border-b hover:bg-gray-50">
+                  <td className="px-6 py-4">{formatDateTime(log.createdAt)}</td>
                   <td className="px-6 py-4 font-medium text-gray-900">{log.actionType}</td>
                   <td className="px-6 py-4">{log.resourceType}</td>
                   <td className="px-6 py-4">{log.userId}</td>
@@ -41,7 +48,7 @@ const PrivacyAudit = () => {
                   </td>
                 </tr>
               ))}
-              {auditLogs.length === 0 && (
+              {safeAuditLogs.length === 0 && (
                 <tr>
                   <td colSpan="5" className="px-6 py-8 text-center text-gray-500">No audit logs found.</td>
                 </tr>

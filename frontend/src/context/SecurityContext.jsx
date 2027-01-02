@@ -1,23 +1,20 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import api from "../services/apiClient";
 import { useAuth } from "../contexts/AuthContext";
+import { extractApiError, hasAllowedRole } from "../utils/roleUtils";
 
 const SecurityContext = createContext();
 
+const SECURITY_ROLES = ['Student', 'Teacher', 'Admin', 'Super Admin', 'Parent', 'Institute Owner'];
+
 export const SecurityProvider = ({ children }) => {
-  const { user } = useAuth();
+  const { user, isAuthenticated } = useAuth();
   const [sessions, setSessions] = useState([]);
   const [devices, setDevices] = useState([]);
   const [activities, setActivities] = useState([]);
   const [loading, setLoading] = useState(false);
 
-  useEffect(() => {
-    if (user) {
-      fetchSecurityData();
-    }
-  }, [user]);
-
-  const fetchSecurityData = async () => {
+  const fetchSecurityData = useCallback(async () => {
     setLoading(true);
     try {
       const [sessRes, devRes, actRes] = await Promise.all([
@@ -33,12 +30,18 @@ export const SecurityProvider = ({ children }) => {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    if (isAuthenticated && hasAllowedRole(user?.role, SECURITY_ROLES)) {
+      fetchSecurityData();
+    }
+  }, [isAuthenticated, user?.role, fetchSecurityData]);
 
   const terminateSession = async (id) => {
     try {
       await api.delete(`/security/sessions/${id}`);
-      setSessions(sessions.filter(s => s._id !== id));
+      setSessions((prev) => prev.filter((s) => s._id !== id));
     } catch (error) {
       console.error('Failed to terminate session:', error);
     }
@@ -47,7 +50,7 @@ export const SecurityProvider = ({ children }) => {
   const removeDevice = async (id) => {
     try {
       await api.delete(`/security/devices/${id}`);
-      setDevices(devices.filter(d => d._id !== id));
+      setDevices((prev) => prev.filter((d) => d._id !== id));
     } catch (error) {
       console.error('Failed to remove device:', error);
     }
@@ -58,7 +61,7 @@ export const SecurityProvider = ({ children }) => {
       await api.post('/security/export');
       return { success: true };
     } catch (error) {
-      return { success: false, message: error.response?.data?.message || 'Export failed' };
+      return { success: false, message: extractApiError(error, 'Export failed') };
     }
   };
 
@@ -67,7 +70,7 @@ export const SecurityProvider = ({ children }) => {
       await api.post('/security/delete-account');
       return { success: true };
     } catch (error) {
-      return { success: false, message: error.response?.data?.message || 'Deletion request failed' };
+      return { success: false, message: extractApiError(error, 'Deletion request failed') };
     }
   };
 

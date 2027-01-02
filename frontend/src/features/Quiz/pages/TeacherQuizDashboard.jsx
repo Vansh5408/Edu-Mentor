@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   FiPlus, FiTrash2, FiBarChart2, FiCheckCircle, FiDatabase, FiX, FiLayers,
@@ -22,7 +22,19 @@ const TeacherQuizDashboard = () => {
   const [managingQuiz, setManagingQuiz] = useState(null);
   const [quizQuestions, setQuizQuestions] = useState([]);
   const [bankQuestions, setBankQuestions] = useState([]);
+  const [questionsLoading, setQuestionsLoading] = useState(false);
+  const [modalError, setModalError] = useState('');
   const [linkingBusy, setLinkingBusy] = useState(false);
+  const mountedRef = useRef(true);
+  const managingQuizIdRef = useRef(null);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      managingQuizIdRef.current = null;
+    };
+  }, []);
 
   const fetchQuizzes = useCallback(async () => {
     setLoading(true);
@@ -80,10 +92,20 @@ const TeacherQuizDashboard = () => {
     }
   };
 
+  const closeManageQuestions = () => {
+    managingQuizIdRef.current = null;
+    setManagingQuiz(null);
+    setModalError('');
+    setQuestionsLoading(false);
+  };
+
   const openManageQuestions = async (quiz) => {
+    managingQuizIdRef.current = quiz._id;
     setManagingQuiz(quiz);
     setQuizQuestions([]);
     setBankQuestions([]);
+    setModalError('');
+    setQuestionsLoading(true);
     try {
       const [qRes, bRes] = await Promise.allSettled([
         quizApi.getQuizQuestions(quiz._id),
@@ -94,25 +116,43 @@ const TeacherQuizDashboard = () => {
           limit: 30,
         }),
       ]);
+      if (!mountedRef.current || managingQuizIdRef.current !== quiz._id) return;
+
+      const errs = [];
       if (qRes.status === 'fulfilled') {
         const list = qRes.value?.data?.data ?? [];
         setQuizQuestions(Array.isArray(list) ? list : []);
+      } else {
+        errs.push(qRes.reason?.response?.data?.message || 'Failed to load attached quiz questions.');
       }
       if (bRes.status === 'fulfilled') {
         const payload = bRes.value?.data?.data ?? [];
         setBankQuestions(Array.isArray(payload) ? payload : payload.questions || []);
+      } else {
+        errs.push(bRes.reason?.response?.data?.message || 'Failed to load Question Bank items.');
       }
+      if (errs.length > 0) setModalError(errs.join(' '));
     } catch (err) {
-      console.error(err);
+      if (mountedRef.current && managingQuizIdRef.current === quiz._id) {
+        setModalError(err?.response?.data?.message || err?.message || 'Unable to load questions.');
+      }
+    } finally {
+      if (mountedRef.current && managingQuizIdRef.current === quiz._id) {
+        setQuestionsLoading(false);
+      }
     }
   };
 
   const handleLinkBankQuestion = async (questionId) => {
     if (!managingQuiz) return;
+    const quizSnapshot = managingQuiz;
     setLinkingBusy(true);
+    setModalError('');
     try {
-      await quizApi.addQuestion(managingQuiz._id, { questionId });
-      await openManageQuestions(managingQuiz);
+      await quizApi.addQuestion(quizSnapshot._id, { questionId });
+      if (mountedRef.current && managingQuizIdRef.current === quizSnapshot._id) {
+        await openManageQuestions(quizSnapshot);
+      }
       fetchQuizzes();
     } catch (err) {
       setFeedback({ type: 'error', text: err.response?.data?.message || 'Failed to link question.' });
@@ -279,12 +319,21 @@ const TeacherQuizDashboard = () => {
                 <h2 className="font-extrabold text-lg text-slate-900">Manage Questions: {managingQuiz.title}</h2>
                 <p className="text-xs text-slate-500">Attached questions ({quizQuestions.length}) • Link from Question Bank below</p>
               </div>
-              <button type="button" onClick={() => setManagingQuiz(null)} className="p-1.5 text-slate-400 hover:text-slate-700">
+              <button type="button" onClick={closeManageQuestions} className="p-1.5 text-slate-400 hover:text-slate-700">
                 <FiX size={20} />
               </button>
             </div>
 
             <div className="p-6 overflow-y-auto space-y-6">
+              {modalError && (
+                <div className="bg-rose-50 border border-rose-200 text-rose-700 px-4 py-3 rounded-xl text-sm font-medium">
+                  {modalError}
+                </div>
+              )}
+              {questionsLoading ? (
+                <div className="py-10 text-center text-sm text-slate-500">Loading quiz and Question Bank items...</div>
+              ) : (
+                <>
               <div>
                 <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">
                   Questions Currently in Quiz
@@ -354,6 +403,8 @@ const TeacherQuizDashboard = () => {
                   </div>
                 )}
               </div>
+                </>
+              )}
             </div>
           </div>
         </div>

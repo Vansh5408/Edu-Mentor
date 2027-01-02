@@ -5,8 +5,25 @@ import './index.css';
 import App from './App.jsx';
 import './i18n/config';
 
-const sentryDsn = import.meta.env.VITE_SENTRY_DSN;
-if (sentryDsn && sentryDsn !== 'your_sentry_dsn_here' && sentryDsn.startsWith('http')) {
+const sentryDsn = import.meta.env.VITE_SENTRY_DSN?.trim();
+const isSentryEnabled = Boolean(
+  sentryDsn && sentryDsn !== 'your_sentry_dsn_here' && sentryDsn.startsWith('http')
+);
+
+if (isSentryEnabled) {
+  const traceTargets = ['localhost', /^https:\/\/edu-mentor-8ae3\.onrender\.com/];
+  const envApiUrl = import.meta.env.VITE_API_URL?.trim();
+  if (envApiUrl) {
+    try {
+      const apiOrigin = new URL(envApiUrl).origin;
+      if (!traceTargets.includes(apiOrigin)) {
+        traceTargets.push(apiOrigin);
+      }
+    } catch {
+      // Relative VITE_API_URL is same-origin
+    }
+  }
+
   Sentry.init({
     dsn: sentryDsn,
     integrations: [
@@ -14,7 +31,7 @@ if (sentryDsn && sentryDsn !== 'your_sentry_dsn_here' && sentryDsn.startsWith('h
       Sentry.replayIntegration(),
     ],
     tracesSampleRate: 0.2,
-    tracePropagationTargets: ['localhost', /^https:\/\/yourserver\.io\/api/],
+    tracePropagationTargets: traceTargets,
     replaysSessionSampleRate: 0.05,
     replaysOnErrorSampleRate: 1.0,
   });
@@ -32,7 +49,7 @@ class ErrorBoundary extends React.Component {
 
   componentDidCatch(error, errorInfo) {
     console.error('Unhandled UI error:', error, errorInfo);
-    if (sentryDsn && sentryDsn.startsWith('http')) {
+    if (isSentryEnabled) {
       Sentry.captureException(error, { extra: errorInfo });
     }
   }
@@ -74,6 +91,11 @@ class ErrorBoundary extends React.Component {
 
 window.addEventListener('unhandledrejection', (event) => {
   console.error('Unhandled promise rejection:', event.reason);
+  if (isSentryEnabled && event.reason) {
+    Sentry.captureException(
+      event.reason instanceof Error ? event.reason : new Error(String(event.reason))
+    );
+  }
 });
 
 createRoot(document.getElementById('root')).render(

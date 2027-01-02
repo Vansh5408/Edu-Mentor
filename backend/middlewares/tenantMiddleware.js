@@ -7,6 +7,10 @@ const { getDefaultTenantSlug } = require('../services/tenantService');
 const logger = require('../utils/logger');
 
 const SKIP_PATHS = ['/api/v1/health', '/api/v1/metrics', '/api-docs', '/health', '/uploads'];
+const PLATFORM_HOST_SUFFIXES = ['.onrender.com', '.vercel.app', '.railway.app', '.fly.dev', '.herokuapp.com'];
+const DEFAULT_TENANT_CACHE_TTL_MS = 60 * 1000;
+
+const defaultTenantCache = new Map();
 
 const normalizeHostname = (hostname) => {
   if (!hostname) return '';
@@ -17,6 +21,32 @@ const isLocalOrIpHost = (hostname) => {
   const lower = normalizeHostname(hostname);
   if (!lower || lower === 'localhost' || lower === '::1') return true;
   return net.isIP(lower) !== 0;
+};
+
+const isPlatformHost = (hostname) => {
+  const lower = normalizeHostname(hostname);
+  return PLATFORM_HOST_SUFFIXES.some((suffix) => lower.endsWith(suffix));
+};
+
+const getDefaultTenantCached = async (slug) => {
+  if (!slug) return null;
+  const now = Date.now();
+  const useCache = process.env.NODE_ENV !== 'test';
+  if (useCache) {
+    const cached = defaultTenantCache.get(slug);
+    if (cached && cached.expiresAt > now) {
+      return cached.tenant;
+    }
+  }
+
+  const tenant = await Tenant.findOne({ slug });
+  if (useCache) {
+    defaultTenantCache.set(slug, {
+      tenant: tenant || null,
+      expiresAt: now + DEFAULT_TENANT_CACHE_TTL_MS,
+    });
+  }
+  return tenant || null;
 };
 
 exports.resolveTenant = async (req, res, next) => {
@@ -51,7 +81,16 @@ exports.resolveTenant = async (req, res, next) => {
           message: 'Tenant not found',
         });
       }
-    } else if (!isLocalOrIpHost(hostname)) {
+    } else if (isPlatformHost(hostname)) {
+      // Avoid 2 per-request DB misses on PaaS deployment hosts (e.g. *.onrender.com)
+      const fallbackSlug = getDefaultTenantSlug() || 'default';
+      tenant = await getDefaultTenantCached(fallbackSlug);
+    } else if (isLocalOrIpHost(hostname)) {
+      const defaultSlug = getDefaultTenantSlug();
+      if (defaultSlug) {
+        tenant = await getDefaultTenantCached(defaultSlug);
+      }
+    } else {
       const domainMapping = await TenantDomain.findOne({
         domain: hostname,
         status: 'active',
@@ -65,11 +104,6 @@ exports.resolveTenant = async (req, res, next) => {
           const slug = parts[0].toLowerCase();
           tenant = await Tenant.findOne({ slug });
         }
-      }
-    } else {
-      const defaultSlug = getDefaultTenantSlug();
-      if (defaultSlug) {
-        tenant = await Tenant.findOne({ slug: defaultSlug });
       }
     }
 

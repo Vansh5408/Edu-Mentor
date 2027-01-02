@@ -1,3 +1,4 @@
+const mongoose = require('mongoose');
 const path = require('path');
 const express = require('express');
 const cors = require('cors');
@@ -24,13 +25,26 @@ if (isProd) {
   app.set('trust proxy', 1);
 }
 
+const backendOrigins = [];
+const configuredBackendUrl = (process.env.BACKEND_URL || process.env.RENDER_EXTERNAL_URL || '').trim().replace(/\/+$/, '');
+if (configuredBackendUrl) {
+  backendOrigins.push(configuredBackendUrl);
+  if (configuredBackendUrl.startsWith('https://')) {
+    backendOrigins.push(configuredBackendUrl.replace(/^https:\/\//, 'wss://'));
+  } else if (configuredBackendUrl.startsWith('http://')) {
+    backendOrigins.push(configuredBackendUrl.replace(/^http:\/\//, 'ws://'));
+  }
+}
+
 const allowedOrigins = getAllowedOrigins();
-const connectSrc = [
-  "'self'",
-  ...allowedOrigins,
-  'https://api.edumentor.com',
-  ...(isProd ? ['wss://api.edumentor.com'] : ['ws://localhost:*', 'ws://127.0.0.1:*', 'http://localhost:5000']),
-];
+const connectSrc = Array.from(
+  new Set([
+    "'self'",
+    ...allowedOrigins,
+    ...backendOrigins,
+    ...(isProd ? [] : ['ws://localhost:*', 'ws://127.0.0.1:*', 'http://localhost:5000', 'http://127.0.0.1:5000']),
+  ])
+);
 
 const cspDirectives = {
   defaultSrc: ["'self'"],
@@ -76,6 +90,7 @@ app.use(
       return callback(new ApiError(403, 'Not allowed by CORS'));
     },
     credentials: true,
+    optionsSuccessStatus: 204,
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'x-tenant-id', 'x-api-key'],
   })
@@ -132,10 +147,23 @@ app.get('/', (req, res) => {
 });
 
 app.get('/health', (req, res) => {
+  const dbReady = mongoose.connection.readyState === 1;
   res.status(200).json({
     success: true,
     message: 'EduMentor API is healthy',
     status: 'UP',
+    db: dbReady ? 'connected' : 'connecting',
+    timestamp: new Date().toISOString(),
+  });
+});
+
+app.get('/health/ready', (req, res) => {
+  const dbReady = mongoose.connection.readyState === 1;
+  res.status(dbReady ? 200 : 503).json({
+    success: dbReady,
+    message: dbReady ? 'EduMentor API is ready' : 'Database connection is not ready',
+    status: dbReady ? 'READY' : 'DEGRADED',
+    dbState: mongoose.connection.readyState,
     timestamp: new Date().toISOString(),
   });
 });

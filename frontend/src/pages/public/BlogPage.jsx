@@ -6,7 +6,8 @@ import Footer from '../../components/home/Footer';
 import SectionHeading from '../../components/home/SectionHeading';
 
 const BlogPage = () => {
-  const { blogPosts = [], fetchBlogPosts, loading, error } = useCMS() || {};
+  const { blogPosts, fetchBlogPosts, loading, error } = useCMS() || {};
+  const safeBlogPosts = Array.isArray(blogPosts) ? blogPosts : [];
 
   useEffect(() => {
     if (fetchBlogPosts) fetchBlogPosts();
@@ -26,10 +27,10 @@ const BlogPage = () => {
           {loading ? (
             <div className="text-center py-16 text-slate-500">Loading articles...</div>
           ) : error ? (
-            <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center max-w-lg mx-auto text-slate-600">
-              No blog articles could be loaded right now. Check back soon!
+            <div className="bg-red-50 border border-red-200 rounded-2xl p-10 text-center max-w-lg mx-auto text-red-700 text-sm">
+              {error}
             </div>
-          ) : blogPosts.length === 0 ? (
+          ) : safeBlogPosts.length === 0 ? (
             <div className="bg-white border border-slate-200 rounded-2xl p-12 text-center">
               <FiBookOpen className="mx-auto text-4xl text-slate-300 mb-3" />
               <h3 className="text-lg font-bold text-slate-900 mb-1">No articles published yet</h3>
@@ -37,7 +38,7 @@ const BlogPage = () => {
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-3 gap-7">
-              {blogPosts.map((post) => (
+              {safeBlogPosts.map((post) => (
                 <article
                   key={post._id}
                   className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col"

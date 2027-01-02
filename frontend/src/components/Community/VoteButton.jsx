@@ -2,11 +2,11 @@ import React from 'react';
 import { FiArrowUp, FiArrowDown } from 'react-icons/fi';
 import { useCommunity } from '../../context/CommunityContext';
 
-const VoteButton = ({ entityId, entityType, upvotes, downvotes, userVoteType, className = '' }) => {
+const toCount = (value) => (Array.isArray(value) ? value.length : Number(value) || 0);
+
+const VoteButton = ({ entityId, entityType, upvotes = 0, downvotes = 0, userVoteType, className = '' }) => {
   const { toggleVote } = useCommunity();
-  
-  // Calculate total score (simplified view)
-  const score = upvotes - downvotes;
+  const score = toCount(upvotes) - toCount(downvotes);
 
   const handleVote = (e, type) => {
     e.preventDefault();

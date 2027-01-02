@@ -4,7 +4,9 @@ const formatResponse = require('../utils/responseFormatter');
 const validateRequest = (req, res, next) => {
   const errors = validationResult(req);
   if (!errors.isEmpty()) {
-    return formatResponse(res, 400, false, 'Validation failed', errors.array());
+    const errorList = errors.array();
+    const firstMsg = errorList[0] && errorList[0].msg;
+    return formatResponse(res, 400, false, firstMsg || 'Validation failed', errorList);
   }
   next();
 };

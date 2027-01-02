@@ -1,15 +1,20 @@
 const liveClassService = require('../services/Live/liveClassService');
+const Enrollment = require('../models/Enrollment/Enrollment');
 const responseFormatter = require('../utils/responseFormatter');
 
 
 const getLiveClasses = async (req, res) => {
+  const role = (req.user.role || '').toLowerCase();
   let classes;
-  if (req.user.role === 'Teacher') {
+  if (role === 'teacher') {
     classes = await liveClassService.getTeacherLiveClasses(req.user.id);
   } else {
-    
-    
-    classes = await liveClassService.getStudentLiveClasses([]); 
+    const enrollments = await Enrollment.find({
+      student: req.user.id,
+      status: { $in: ['Active', 'Completed'] }
+    }).select('course').lean();
+    const courseIds = enrollments.map((e) => e.course).filter(Boolean);
+    classes = await liveClassService.getStudentLiveClasses(courseIds);
   }
   res.status(200).json(responseFormatter.success('Live classes fetched', classes));
 };

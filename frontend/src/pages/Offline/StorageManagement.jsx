@@ -1,41 +1,49 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useOffline } from '../../context/OfflineContext';
-import { indexedDBService } from '../../services/indexedDB';
-import { FiHardDrive, FiTrash2, FiAlertTriangle } from 'react-icons/fi';
+import { indexedDBService, initDB } from '../../services/indexedDB';
+import { FiHardDrive, FiAlertTriangle } from 'react-icons/fi';
 import StorageIndicator from '../../components/Offline/StorageIndicator';
 
 const StorageManagement = () => {
-  const { refreshDownloads, triggerSync } = useOffline();
+  const { refreshDownloads } = useOffline();
+  const [error, setError] = useState('');
+  const [statusMessage, setStatusMessage] = useState('');
 
   const handleClearAll = async () => {
-    if (window.confirm('Are you sure you want to clear all offline downloads? This will remove all downloaded courses and lessons.')) {
-      try {
-        const downloads = await indexedDBService.getAllDownloads();
-        for (const d of downloads) {
-          await indexedDBService.deleteContent(d.contentId);
-        }
-        await refreshDownloads();
-        alert('All offline content has been cleared.');
-      } catch (err) {
-        console.error(err);
-        alert('Failed to clear storage.');
+    if (!window.confirm('Are you sure you want to clear all offline downloads? This will remove all downloaded courses and lessons.')) {
+      return;
+    }
+    setError('');
+    setStatusMessage('');
+    try {
+      const downloads = await indexedDBService.getAllDownloads();
+      for (const d of (Array.isArray(downloads) ? downloads : [])) {
+        await indexedDBService.deleteContent(d.contentId);
       }
+      await refreshDownloads();
+      setStatusMessage('All offline content has been cleared.');
+    } catch (err) {
+      console.error(err);
+      setError(err?.message || 'Failed to clear offline storage.');
     }
   };
 
   const handleClearSyncQueue = async () => {
-     if (window.confirm('Warning: Clearing the sync queue will permanently delete offline progress that hasn\'t been sent to the server. Continue?')) {
-         try {
-             
-             const db = await indexedDBService.initDB();
-             const tx = db.transaction('syncQueue', 'readwrite');
-             await tx.store.clear();
-             await tx.done;
-             alert('Sync queue cleared.');
-         } catch(e) {
-             console.error(e);
-         }
-     }
+    if (!window.confirm('Warning: Clearing the sync queue will permanently delete offline progress that hasn\'t been sent to the server. Continue?')) {
+      return;
+    }
+    setError('');
+    setStatusMessage('');
+    try {
+      const db = await initDB();
+      const tx = db.transaction('syncQueue', 'readwrite');
+      await tx.store.clear();
+      await tx.done;
+      setStatusMessage('Sync queue cleared.');
+    } catch (err) {
+      console.error(err);
+      setError(err?.message || 'Failed to clear sync queue.');
+    }
   };
 
   return (
@@ -46,6 +54,17 @@ const StorageManagement = () => {
         </h1>
         <p className="text-gray-500 mt-1">Manage your device storage and offline data limits.</p>
       </div>
+
+      {error && (
+        <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm">
+          {error}
+        </div>
+      )}
+      {statusMessage && (
+        <div className="p-3 rounded-lg bg-green-50 border border-green-200 text-green-700 text-sm">
+          {statusMessage}
+        </div>
+      )}
 
       <StorageIndicator />
 

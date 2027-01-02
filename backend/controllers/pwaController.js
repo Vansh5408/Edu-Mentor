@@ -1,24 +1,50 @@
 const PushSubscription = require('../models/PWA/PushSubscription');
+const logger = require('../utils/logger');
 
 
 exports.subscribePush = async (req, res) => {
   try {
-    const { deviceId, subscription } = req.body;
+    if (!req.user || (!req.user._id && !req.user.id)) {
+      return res.status(401).json({ success: false, message: 'Authentication required' });
+    }
+    const userId = req.user._id || req.user.id;
+    const { deviceId, subscription } = req.body || {};
 
-    if (!deviceId || !subscription) {
-      return res.status(400).json({ success: false, message: 'Missing required fields' });
+    if (typeof deviceId !== 'string' || !deviceId.trim() || !subscription || typeof subscription !== 'object' || Array.isArray(subscription)) {
+      return res.status(400).json({ success: false, message: 'Missing or invalid required fields' });
+    }
+    const { endpoint, expirationTime = null, keys } = subscription;
+    if (
+      typeof endpoint !== 'string' ||
+      !endpoint.trim() ||
+      !keys ||
+      typeof keys !== 'object' ||
+      typeof keys.p256dh !== 'string' ||
+      typeof keys.auth !== 'string'
+    ) {
+      return res.status(400).json({ success: false, message: 'Invalid push subscription payload' });
     }
 
-    
+    const sanitizedSubscription = {
+      endpoint: endpoint.trim(),
+      expirationTime,
+      keys: {
+        p256dh: keys.p256dh,
+        auth: keys.auth
+      }
+    };
+
     await PushSubscription.findOneAndUpdate(
-      { user: req.user._id, deviceId },
+      { user: userId, deviceId: deviceId.trim() },
       { 
-        user: req.user._id, 
-        deviceId, 
-        subscription,
-        isActive: true
+        $set: {
+          user: userId, 
+          deviceId: deviceId.trim(), 
+          subscription: sanitizedSubscription,
+          isActive: true
+        }
       },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: 'after', runValidators: true }
     );
 
     res.status(200).json({
@@ -26,7 +52,7 @@ exports.subscribePush = async (req, res) => {
       message: 'Push subscription saved successfully'
     });
   } catch (error) {
-    console.error('Error saving push subscription:', error);
+    logger.error('Error saving push subscription:', error);
     res.status(500).json({ success: false, message: 'Failed to save subscription' });
   }
 };

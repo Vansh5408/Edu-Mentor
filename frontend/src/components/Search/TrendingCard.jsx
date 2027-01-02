@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 
 const TrendingCard = ({ term, rank }) => {
   return (
-    <Link to={`/search?q=${encodeURIComponent(term)}`} className="block group">
+    <Link to={`/student/search?q=${encodeURIComponent(term || '')}`} className="block group">
       <div className="flex items-center justify-between bg-white dark:bg-gray-800 p-4 rounded-xl shadow-sm border border-gray-100 dark:border-gray-700 hover:shadow-md transition-all duration-300">
         <div className="flex items-center gap-4">
           <div className="w-8 h-8 rounded-full bg-blue-50 dark:bg-blue-900/20 text-blue-600 flex items-center justify-center font-bold text-sm">

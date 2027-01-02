@@ -1,7 +1,7 @@
 const mongoose = require('mongoose');
 
 const attendanceSchema = new mongoose.Schema({
-  studentRef: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  studentRef: { type: mongoose.Schema.Types.ObjectId, ref: 'Student', required: true },
   liveClassRef: { type: mongoose.Schema.Types.ObjectId, ref: 'LiveClass', required: true },
   
   joinTime: { type: Date, required: true, default: Date.now },

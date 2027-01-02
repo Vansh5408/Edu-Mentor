@@ -21,7 +21,7 @@ const ResetPassword = () => {
     setIsLoading(true);
     setErrorMsg('');
     const queryParams = new URLSearchParams(location.search);
-    const token = queryParams.get('token');
+    const token = queryParams.get('token')?.trim();
 
     if (!token) {
       setErrorMsg('Invalid or missing reset token.');
@@ -81,8 +81,8 @@ const ResetPassword = () => {
               {...register('newPassword', {
                 required: 'Password is required',
                 pattern: {
-                  value: /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{8,}$/,
-                  message: 'Must contain 8+ chars, 1 uppercase, 1 lowercase, 1 number & 1 special char',
+                  value: /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z\d]).{8,128}$/,
+                  message: 'Must be 8–128 chars with 1 uppercase, 1 lowercase, 1 number & 1 special character',
                 },
               })}
               error={errors.newPassword}

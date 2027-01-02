@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useCallback } from 'react';
 import { searchApi } from '../services/searchApi';
+import { extractApiError } from '../utils/roleUtils';
 
 const SearchContext = createContext();
 
@@ -51,7 +52,7 @@ export const SearchProvider = ({ children }) => {
         return [{ _id: String(Date.now()), query: trimmed, createdAt: new Date().toISOString() }, ...filtered].slice(0, 20);
       });
     } catch (err) {
-      setError(err.message || 'Failed to search');
+      setError(extractApiError(err, 'Failed to search'));
       setResults([]);
       setPagination((prev) => ({ ...prev, total: 0 }));
     } finally {

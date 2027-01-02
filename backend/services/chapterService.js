@@ -26,7 +26,7 @@ const updateChapter = async (chapterId, courseId, teacherId, updateData) => {
   const chapter = await Chapter.findOneAndUpdate(
     { _id: chapterId, courseRef: courseId },
     { $set: updateData },
-    { new: true, runValidators: true }
+    { returnDocument: 'after', runValidators: true }
   );
   if (!chapter) throw new AppError('Chapter not found', 404);
   return chapter;

@@ -1,12 +1,15 @@
-import React from 'react';
+import React, { useId } from 'react';
 import { clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 
-const Input = React.forwardRef(({ label, error, className, ...props }, ref) => {
+const Input = React.forwardRef(({ label, error, className, id, ...props }, ref) => {
+  const generatedId = useId();
+  const inputId = id || props.name || generatedId;
   return (
     <div className="w-full flex flex-col gap-1">
-      {label && <label className="text-sm font-medium text-gray-700">{label}</label>}
+      {label && <label htmlFor={inputId} className="text-sm font-medium text-gray-700">{label}</label>}
       <input
+        id={inputId}
         ref={ref}
         className={twMerge(
           clsx(

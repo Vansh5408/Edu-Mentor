@@ -8,7 +8,8 @@ const { NotFoundError, BadRequestError, ForbiddenError } = require('../utils/App
 const logger = require('../utils/logger');
 
 const getUserId = (req) => req.user?.id || req.user?._id;
-const isTeacherOrAdmin = (req) => ['teacher', 'admin'].includes(String(req.user?.role || '').toLowerCase());
+const isAdmin = (req) => ['admin', 'superadmin'].includes(String(req.user?.role || '').toLowerCase());
+const isTeacherOrAdmin = (req) => ['teacher', 'admin', 'superadmin'].includes(String(req.user?.role || '').toLowerCase());
 const isValidObjectId = (id) => mongoose.Types.ObjectId.isValid(id);
 
 const pickExamFields = (body = {}) => {
@@ -43,9 +44,14 @@ exports.createExam = async (req, res, next) => {
 
 exports.getExams = async (req, res, next) => {
   try {
-    const filter = isTeacherOrAdmin(req) && req.query.includeDrafts === 'true'
-      ? {}
-      : { status: 'published' };
+    let filter = { status: 'published' };
+    if (req.query.includeDrafts === 'true') {
+      if (isAdmin(req)) {
+        filter = {};
+      } else if (isTeacherOrAdmin(req)) {
+        filter = { $or: [{ status: 'published' }, { createdBy: getUserId(req) }] };
+      }
+    }
     if (req.query.board) filter.board = String(req.query.board).toUpperCase();
     if (req.query.classLevel) filter.classLevel = String(req.query.classLevel);
     if (req.query.subject) filter.subject = req.query.subject;
@@ -63,7 +69,8 @@ exports.getExamDetails = async (req, res, next) => {
     if (!isValidObjectId(req.params.id)) throw new BadRequestError('Invalid exam ID');
     const exam = await Exam.findById(req.params.id).lean();
     if (!exam) throw new NotFoundError('Exam not found');
-    if (!isTeacherOrAdmin(req) && exam.status !== 'published') {
+    const isOwner = exam.createdBy && String(exam.createdBy) === String(getUserId(req));
+    if (exam.status !== 'published' && !isAdmin(req) && !isOwner) {
       throw new ForbiddenError('Exam is not published');
     }
     res.status(200).json({ success: true, message: 'Exam details fetched', data: exam });
@@ -124,7 +131,7 @@ exports.submitExam = async (req, res, next) => {
     const attempt = await ExamAttempt.findById(attemptId);
     if (!attempt) throw new NotFoundError('Exam attempt not found');
 
-    if (!isTeacherOrAdmin(req) && attempt.studentId.toString() !== String(getUserId(req))) {
+    if (!isAdmin(req) && String(attempt.studentId) !== String(getUserId(req))) {
       throw new ForbiddenError('You can only submit your own exam attempt');
     }
 
@@ -157,7 +164,20 @@ exports.getMyExamAttempts = async (req, res, next) => {
 exports.getExamResult = async (req, res, next) => {
   try {
     if (!isValidObjectId(req.params.id)) throw new BadRequestError('Invalid exam ID');
-    const studentId = isTeacherOrAdmin(req) && req.query.studentId ? req.query.studentId : getUserId(req);
+    let studentId = getUserId(req);
+    if (isTeacherOrAdmin(req) && req.query.studentId) {
+      if (!isValidObjectId(req.query.studentId)) {
+        throw new BadRequestError('Invalid studentId');
+      }
+      if (!isAdmin(req) && String(req.query.studentId) !== String(getUserId(req))) {
+        const exam = await Exam.findById(req.params.id).select('createdBy').lean();
+        if (!exam) throw new NotFoundError('Exam not found');
+        if (!exam.createdBy || String(exam.createdBy) !== String(getUserId(req))) {
+          throw new ForbiddenError('Unauthorized to view results for this exam');
+        }
+      }
+      studentId = req.query.studentId;
+    }
     const result = await ExamResult.findOne({ examId: req.params.id, studentId })
       .sort({ createdAt: -1 })
       .lean();

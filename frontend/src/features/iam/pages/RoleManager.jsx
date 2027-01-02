@@ -2,11 +2,17 @@ import React, { useEffect, useState } from 'react';
 import { useIAM } from '../../../context/IAMContext';
 
 const RoleManager = () => {
-    const { roles, permissions, fetchRoles, fetchPermissions, createRole } = useIAM();
+    const { roles, permissions, fetchRoles, fetchPermissions, createRole, error } = useIAM();
     
     const [isCreating, setIsCreating] = useState(false);
     const [roleName, setRoleName] = useState('');
     const [selectedPerms, setSelectedPerms] = useState([]);
+    const [saving, setSaving] = useState(false);
+    const [actionError, setActionError] = useState('');
+
+    const safeRoles = Array.isArray(roles) ? roles : [];
+    const safePermissions = Array.isArray(permissions) ? permissions : [];
+    const permById = new Map(safePermissions.filter(p => p?._id).map(p => [p._id, p]));
 
     useEffect(() => {
         fetchRoles();
@@ -23,16 +29,25 @@ const RoleManager = () => {
 
     const handleCreate = async (e) => {
         e.preventDefault();
-        await createRole({ name: roleName, permissions: selectedPerms });
-        setIsCreating(false);
-        setRoleName('');
-        setSelectedPerms([]);
+        setActionError('');
+        setSaving(true);
+        try {
+            await createRole({ name: roleName.trim(), permissions: selectedPerms });
+            setIsCreating(false);
+            setRoleName('');
+            setSelectedPerms([]);
+        } catch (err) {
+            setActionError(err?.response?.data?.message || err?.message || 'Failed to create role.');
+        } finally {
+            setSaving(false);
+        }
     };
 
     // Group permissions by resource for the matrix UI
-    const permMatrix = permissions.reduce((acc, perm) => {
-        if (!acc[perm.resource]) acc[perm.resource] = [];
-        acc[perm.resource].push(perm);
+    const permMatrix = safePermissions.reduce((acc, perm) => {
+        const resource = perm?.resource || 'general';
+        if (!acc[resource]) acc[resource] = [];
+        acc[resource].push(perm);
         return acc;
     }, {});
 
@@ -50,6 +65,12 @@ const RoleManager = () => {
                     {isCreating ? 'Cancel' : '+ Create Role'}
                 </button>
             </div>
+
+            {(actionError || error) && (
+                <div className="px-4 py-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm">
+                    {actionError || error}
+                </div>
+            )}
 
             {isCreating && (
                 <div className="bg-white rounded-2xl shadow-sm border border-gray-200 p-6 animate-fade-in">
@@ -91,10 +112,12 @@ const RoleManager = () => {
                                     </div>
                                 ))}
                             </div>
-                            {permissions.length === 0 && <p className="text-sm text-gray-400 italic">No permissions defined in the system yet.</p>}
+                            {safePermissions.length === 0 && <p className="text-sm text-gray-400 italic">No permissions defined in the system yet.</p>}
                         </div>
 
-                        <button type="submit" className="bg-indigo-600 text-white px-6 py-2 rounded-lg font-bold text-sm">Save Role</button>
+                        <button type="submit" disabled={saving || !roleName.trim()} className="bg-indigo-600 text-white px-6 py-2 rounded-lg font-bold text-sm disabled:opacity-60">
+                            {saving ? 'Saving...' : 'Save Role'}
+                        </button>
                     </form>
                 </div>
             )}
@@ -110,36 +133,46 @@ const RoleManager = () => {
                         </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-100">
-                        {roles.map(role => (
-                            <tr key={role._id} className="hover:bg-gray-50 transition">
-                                <td className="px-6 py-4 font-bold text-gray-900">{role.name}</td>
-                                <td className="px-6 py-4">
-                                    {role.isSystem ? 
-                                        <span className="bg-blue-100 text-blue-700 px-2 py-0.5 rounded text-xs font-bold">Yes</span> : 
-                                        <span className="bg-gray-100 text-gray-600 px-2 py-0.5 rounded text-xs font-bold">Custom</span>
-                                    }
-                                </td>
-                                <td className="px-6 py-4">
-                                    <div className="flex flex-wrap gap-1 max-w-xs">
-                                        {role.permissions.slice(0, 3).map(p => (
-                                            <span key={p._id} className="bg-indigo-50 border border-indigo-100 text-indigo-700 text-[10px] px-1.5 py-0.5 rounded font-medium">
-                                                {p.resource}:{p.action}
-                                            </span>
-                                        ))}
-                                        {role.permissions.length > 3 && (
-                                            <span className="text-xs text-gray-400 font-semibold self-center ml-1">+{role.permissions.length - 3} more</span>
-                                        )}
-                                        {role.permissions.length === 0 && <span className="text-gray-400 text-xs italic">No permissions</span>}
-                                    </div>
-                                </td>
-                                <td className="px-6 py-4 text-right">
-                                    <button className="text-indigo-600 hover:text-indigo-900 font-semibold text-xs">Edit</button>
-                                </td>
-                            </tr>
-                        ))}
+                        {safeRoles.map((role, rIdx) => {
+                            const rolePerms = Array.isArray(role.permissions) ? role.permissions : [];
+                            return (
+                                <tr key={role._id || rIdx} className="hover:bg-gray-50 transition">
+                                    <td className="px-6 py-4 font-bold text-gray-900">{role.name}</td>
+                                    <td className="px-6 py-4">
+                                        {role.isSystem ? 
+                                            <span className="bg-blue-100 text-blue-700 px-2 py-0.5 rounded text-xs font-bold">Yes</span> : 
+                                            <span className="bg-gray-100 text-gray-600 px-2 py-0.5 rounded text-xs font-bold">Custom</span>
+                                        }
+                                    </td>
+                                    <td className="px-6 py-4">
+                                        <div className="flex flex-wrap gap-1 max-w-xs">
+                                            {rolePerms.slice(0, 3).map((p, pIdx) => {
+                                                const resolved = typeof p === 'string' ? permById.get(p) : p;
+                                                const label = resolved?.resource || resolved?.action
+                                                    ? `${resolved.resource || 'resource'}:${resolved.action || 'action'}`
+                                                    : String(p);
+                                                const key = typeof p === 'string' ? p : (p?._id || pIdx);
+                                                return (
+                                                    <span key={key} className="bg-indigo-50 border border-indigo-100 text-indigo-700 text-[10px] px-1.5 py-0.5 rounded font-medium">
+                                                        {label}
+                                                    </span>
+                                                );
+                                            })}
+                                            {rolePerms.length > 3 && (
+                                                <span className="text-xs text-gray-400 font-semibold self-center ml-1">+{rolePerms.length - 3} more</span>
+                                            )}
+                                            {rolePerms.length === 0 && <span className="text-gray-400 text-xs italic">No permissions</span>}
+                                        </div>
+                                    </td>
+                                    <td className="px-6 py-4 text-right">
+                                        <button type="button" disabled title="Editing roles is not yet available" className="text-gray-400 font-semibold text-xs cursor-not-allowed">Edit</button>
+                                    </td>
+                                </tr>
+                            );
+                        })}
                     </tbody>
                 </table>
-                {roles.length === 0 && <div className="p-8 text-center text-gray-500">No roles found.</div>}
+                {safeRoles.length === 0 && <div className="p-8 text-center text-gray-500">No roles found.</div>}
             </div>
         </div>
     );

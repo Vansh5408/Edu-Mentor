@@ -1,5 +1,5 @@
 const socketIo = require('socket.io');
-const { verifyAccessToken } = require('./middlewares/authMiddleware');
+const { authenticateSocketUser } = require('./middlewares/authMiddleware');
 const { isOriginAllowed } = require('./config');
 const logger = require('./utils/logger');
 const initProctoringSockets = require('./sockets/proctoringSockets');
@@ -18,21 +18,11 @@ const initSocket = (server) => {
     },
   });
 
-  io.use((socket, next) => {
-    const token = socket.handshake.auth && socket.handshake.auth.token;
-    if (!token) {
-      return next(new Error('Authentication error'));
-    }
-
+  io.use(async (socket, next) => {
     try {
-      const decoded = verifyAccessToken(token);
-      socket.user = {
-        ...decoded,
-        id: decoded.id || decoded._id || decoded.userId,
-        role: String(decoded.role || '').toLowerCase(),
-      };
+      socket.user = await authenticateSocketUser(socket);
       return next();
-    } catch (err) {
+    } catch (_err) {
       return next(new Error('Authentication error'));
     }
   });

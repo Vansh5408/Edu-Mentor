@@ -59,13 +59,21 @@ const QuizResultPage = () => {
   const [reviewFilter, setReviewFilter] = useState('all');
 
   useEffect(() => {
-    if (location.state?.result && (!attemptId || location.state.result.attemptId === attemptId)) {
+    const stateResult = location.state?.result;
+    const matchesRoute = stateResult && (
+      (attemptId && stateResult.attemptId === attemptId) ||
+      (!attemptId && quizId && String(stateResult.quizRef || '') === String(quizId))
+    );
+    if (matchesRoute) {
+      setResult(stateResult);
+      setError('');
       setLoading(false);
       return;
     }
 
     let active = true;
     const fetchResult = async () => {
+      setResult(null);
       setLoading(true);
       setError('');
       try {
@@ -87,7 +95,10 @@ const QuizResultPage = () => {
   const difficultyData = useMemo(() => normalizeBreakdown(result?.difficultyBreakdown), [result]);
 
   const reviewItems = useMemo(() => {
-    const items = Array.isArray(result?.review) ? result.review : [];
+    const items = (Array.isArray(result?.review) ? result.review : []).map((item, idx) => ({
+      ...item,
+      originalNumber: idx + 1,
+    }));
     if (reviewFilter === 'correct') return items.filter((r) => r.isCorrect);
     if (reviewFilter === 'wrong') return items.filter((r) => !r.isCorrect && !r.isSkipped);
     if (reviewFilter === 'skipped') return items.filter((r) => r.isSkipped);
@@ -228,7 +239,7 @@ const QuizResultPage = () => {
                     <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 11 }} interval={0} angle={-15} textAnchor="end" />
                     <YAxis domain={[0, 100]} axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 11 }} />
                     <Tooltip
-                      formatter={(val, _name, item) => [`${val}% (${item.payload.correct}/${item.payload.total})`, 'Accuracy']}
+                      formatter={(val, _name, item) => [`${val}% (${item?.payload?.correct ?? 0}/${item?.payload?.total ?? 0})`, 'Accuracy']}
                       contentStyle={{ borderRadius: '12px', border: '1px solid #e2e8f0' }}
                     />
                     <Bar dataKey="accuracy" radius={[6, 6, 0, 0]} maxBarSize={44}>
@@ -252,7 +263,7 @@ const QuizResultPage = () => {
                     <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 12 }} />
                     <YAxis domain={[0, 100]} axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 11 }} />
                     <Tooltip
-                      formatter={(val, _name, item) => [`${val}% (${item.payload.correct}/${item.payload.total})`, 'Accuracy']}
+                      formatter={(val, _name, item) => [`${val}% (${item?.payload?.correct ?? 0}/${item?.payload?.total ?? 0})`, 'Accuracy']}
                       contentStyle={{ borderRadius: '12px', border: '1px solid #e2e8f0' }}
                     />
                     <Bar dataKey="accuracy" radius={[6, 6, 0, 0]} maxBarSize={52}>
@@ -324,7 +335,7 @@ const QuizResultPage = () => {
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-xs font-black px-2.5 py-1 rounded-full bg-slate-900 text-white">
-                        Q{idx + 1}
+                        Q{item.originalNumber ?? idx + 1}
                       </span>
                       <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${statusBadge.cls}`}>
                         {statusBadge.text}
@@ -341,7 +352,17 @@ const QuizResultPage = () => {
                       )}
                     </div>
                     <span className="text-xs font-bold text-slate-500">
-                      Marks: {item.marksAwarded ?? (item.isCorrect ? item.marks || 1 : 0)} / {item.marks || 1}
+                      Marks:{' '}
+                      {typeof item.marksAwarded === 'number'
+                        ? item.marksAwarded
+                        : item.isCorrect
+                          ? (item.marks || 1)
+                          : item.isSkipped
+                            ? 0
+                            : result?.negativeMarking
+                              ? -(Number(result?.negativeMarksPerQuestion) || 0)
+                              : 0}{' '}
+                      / {item.marks || 1}
                     </span>
                   </div>
 

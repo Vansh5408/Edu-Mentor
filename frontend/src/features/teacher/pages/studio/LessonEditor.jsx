@@ -1,13 +1,17 @@
 import React, { useState } from 'react';
+import { useParams } from 'react-router-dom';
 import { useContentStudio } from '../../../../context/ContentStudioContext';
 
 const LessonEditor = () => {
-    
+    const { draftId: paramDraftId } = useParams();
     const [blocks, setBlocks] = useState([
         { id: 1, type: 'heading', content: 'Introduction to the Topic' },
         { id: 2, type: 'paragraph', content: 'This is a sample paragraph block. You can drag and drop these blocks.' }
     ]);
-    const { publishDraft } = useContentStudio();
+    const [publishing, setPublishing] = useState(false);
+    const [feedback, setFeedback] = useState({ type: '', text: '' });
+    const { publishDraft, activeDraft } = useContentStudio();
+    const draftId = paramDraftId || activeDraft?._id || '';
 
     const addBlock = (type) => {
         setBlocks([...blocks, { id: Date.now(), type, content: type === 'heading' ? 'New Heading' : 'New Content' }]);
@@ -18,11 +22,22 @@ const LessonEditor = () => {
     };
 
     const handlePublish = async () => {
+        if (!draftId) {
+            setFeedback({ type: 'error', text: 'Save or open a real lesson draft before publishing.' });
+            return;
+        }
+        setPublishing(true);
+        setFeedback({ type: '', text: '' });
         try {
-            await publishDraft('MOCK_DRAFT_ID');
-            alert('Publish job queued!');
-        } catch(e) {
-            alert('Published successfully (Mocked)');
+            await publishDraft(draftId);
+            setFeedback({ type: 'success', text: 'Publish job queued successfully.' });
+        } catch (err) {
+            setFeedback({
+                type: 'error',
+                text: err?.response?.data?.message || err?.message || 'Failed to publish draft.',
+            });
+        } finally {
+            setPublishing(false);
         }
     };
 
@@ -43,10 +58,24 @@ const LessonEditor = () => {
             {}
             <div className="flex-1 p-8 overflow-y-auto">
                 <div className="max-w-3xl mx-auto bg-white min-h-full shadow-sm rounded-lg p-8 space-y-6">
+                    {feedback.text && (
+                        <div className={`px-4 py-3 rounded-lg text-sm font-medium border ${
+                            feedback.type === 'success'
+                                ? 'bg-green-50 border-green-200 text-green-700'
+                                : 'bg-red-50 border-red-200 text-red-700'
+                        }`}>
+                            {feedback.text}
+                        </div>
+                    )}
                     <div className="border-b pb-4 mb-8 flex justify-between items-center">
                         <input type="text" defaultValue="Untitled Lesson Draft" className="text-3xl font-bold w-full outline-none" />
-                        <button onClick={handlePublish} className="ml-4 px-4 py-2 bg-green-600 text-white rounded text-sm font-semibold hover:bg-green-700 whitespace-nowrap">
-                            Publish
+                        <button
+                            type="button"
+                            onClick={handlePublish}
+                            disabled={publishing}
+                            className="ml-4 px-4 py-2 bg-green-600 text-white rounded text-sm font-semibold hover:bg-green-700 disabled:opacity-50 whitespace-nowrap"
+                        >
+                            {publishing ? 'Publishing...' : 'Publish'}
                         </button>
                     </div>
 

@@ -18,4 +18,4 @@ const searchIndexSchema = new mongoose.Schema({
 searchIndexSchema.index({ title: 'text', description: 'text', keywords: 'text' });
 searchIndexSchema.index({ docType: 1, docId: 1 }, { unique: true });
 
-module.exports = mongoose.models.SearchIndex || mongoose.model('SearchIndex', searchIndexSchema);
+module.exports = mongoose.models.IntelligentSearchIndex || mongoose.model('IntelligentSearchIndex', searchIndexSchema);

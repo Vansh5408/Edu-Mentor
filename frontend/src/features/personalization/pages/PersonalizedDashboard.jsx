@@ -3,26 +3,71 @@ import { usePersonalization } from '../../../context/PersonalizationContext';
 import { useNavigate } from 'react-router-dom';
 
 const PersonalizedDashboard = () => {
-    const { profile, recommendations, gaps, fetchProfile, fetchRecommendations, fetchGaps, simulateAssessment } = usePersonalization();
+    const {
+        profile,
+        recommendations,
+        gaps,
+        loading,
+        error,
+        fetchProfile,
+        fetchRecommendations,
+        fetchGaps,
+        simulateAssessment,
+    } = usePersonalization();
     const navigate = useNavigate();
-    
-    
+
     const [simSubject, setSimSubject] = useState('Mathematics');
     const [simTopic, setSimTopic] = useState('Calculus');
-    const [simScore, setSimScore] = useState(40);
+    const [simScore, setSimScore] = useState('40');
+    const [simFeedback, setSimFeedback] = useState({ type: '', text: '' });
+    const [initialLoadDone, setInitialLoadDone] = useState(false);
 
     useEffect(() => {
-        fetchProfile();
-        fetchRecommendations();
-        fetchGaps();
+        let active = true;
+        const load = async () => {
+            try {
+                await Promise.all([fetchProfile(), fetchRecommendations(), fetchGaps()]);
+            } finally {
+                if (active) setInitialLoadDone(true);
+            }
+        };
+        load();
+        return () => { active = false; };
     }, [fetchProfile, fetchRecommendations, fetchGaps]);
 
     const handleSimulate = async () => {
-        await simulateAssessment(simSubject, simTopic, parseInt(simScore, 10));
-        alert('Assessment processed! The AI Engine has updated your profile and generated new insights.');
+        const parsedScore = parseInt(simScore, 10);
+        if (!Number.isFinite(parsedScore) || parsedScore < 0 || parsedScore > 100) {
+            setSimFeedback({ type: 'error', text: 'Please enter a valid simulated score between 0 and 100.' });
+            return;
+        }
+        setSimFeedback({ type: '', text: '' });
+        try {
+            await simulateAssessment(simSubject.trim(), simTopic.trim(), parsedScore);
+            setSimFeedback({ type: 'success', text: 'Assessment processed and learner profile updated.' });
+        } catch (err) {
+            setSimFeedback({
+                type: 'error',
+                text: err?.response?.data?.message || err?.message || 'Failed to run assessment simulation.',
+            });
+        }
     };
 
-    if (!profile) return <div className="p-6 text-center">Loading AI Insights...</div>;
+    if (!initialLoadDone || (loading && !profile)) {
+        return <div className="p-6 text-center">Loading AI Insights...</div>;
+    }
+
+    if (!profile) {
+        return (
+            <div className="p-6 max-w-xl mx-auto text-center space-y-3">
+                <p className="font-semibold text-gray-800">Unable to load personalization profile.</p>
+                {error && <p className="text-sm text-red-600">{error}</p>}
+            </div>
+        );
+    }
+
+    const safeGaps = Array.isArray(gaps) ? gaps : [];
+    const safeRecs = Array.isArray(recommendations) ? recommendations : [];
 
     return (
         <div className="p-6 max-w-7xl mx-auto space-y-8">
@@ -54,13 +99,13 @@ const PersonalizedDashboard = () => {
                             <button onClick={() => navigate('/personalization/gaps')} className="text-sm font-semibold text-blue-600 hover:text-blue-800">View All Report</button>
                         </div>
                         
-                        {gaps.length === 0 ? (
+                        {safeGaps.length === 0 ? (
                             <div className="bg-green-50 text-green-700 p-4 rounded-lg text-sm font-medium">
                                 No critical knowledge gaps detected! You're on track.
                             </div>
                         ) : (
                             <div className="space-y-4">
-                                {gaps.map(gap => (
+                                {safeGaps.map(gap => (
                                     <div key={gap._id} className="flex justify-between items-center p-4 border border-red-100 bg-red-50 rounded-xl">
                                         <div>
                                             <span className="text-xs font-bold text-red-500 uppercase">{gap.subject}</span>
@@ -85,11 +130,11 @@ const PersonalizedDashboard = () => {
                             Smart Recommendations
                         </h2>
                         
-                        {recommendations.length === 0 ? (
+                        {safeRecs.length === 0 ? (
                             <p className="text-gray-500 text-sm">AI engine is gathering data to provide recommendations...</p>
                         ) : (
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                {recommendations.map(rec => (
+                                {safeRecs.map(rec => (
                                     <div key={rec._id} className="border border-gray-100 p-4 rounded-xl hover:shadow-md transition">
                                         <div className="flex justify-between items-start mb-2">
                                             <span className="bg-blue-100 text-blue-700 text-xs font-bold px-2 py-1 rounded">{rec.itemType}</span>
@@ -153,12 +198,17 @@ const PersonalizedDashboard = () => {
                             </div>
                             <div>
                                 <label className="block text-xs font-semibold mb-1">Simulated Score (0-100)</label>
-                                <input type="number" value={simScore} onChange={e => setSimScore(e.target.value)} className="w-full bg-gray-800 border border-gray-700 rounded px-3 py-2 text-sm focus:outline-none focus:border-green-500" />
+                                <input type="number" min="0" max="100" value={simScore} onChange={e => setSimScore(e.target.value)} className="w-full bg-gray-800 border border-gray-700 rounded px-3 py-2 text-sm focus:outline-none focus:border-green-500" />
                                 <p className="text-[10px] text-gray-500 mt-1">Hint: Set &lt; 60 to trigger a Knowledge Gap and spawn a Recommendation.</p>
                             </div>
+                            {simFeedback.text && (
+                                <p className={`text-xs font-medium ${simFeedback.type === 'success' ? 'text-green-400' : 'text-red-400'}`}>
+                                    {simFeedback.text}
+                                </p>
+                            )}
                             
-                            <button onClick={handleSimulate} className="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-2 rounded mt-2 transition">
-                                Fire Event & Run ML Pipeline
+                            <button type="button" onClick={handleSimulate} disabled={loading} className="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-2 rounded mt-2 disabled:opacity-50 transition">
+                                {loading ? 'Running...' : 'Fire Event & Run ML Pipeline'}
                             </button>
                         </div>
                     </div>

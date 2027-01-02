@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { useContentStudio } from '../../../../context/ContentStudioContext';
 
 const ContentStudio = () => {
@@ -32,9 +33,9 @@ const ContentStudio = () => {
                                     <p className="text-sm text-gray-500 mb-2">Status: {proj.status}</p>
                                     <p className="text-xs text-gray-600 line-clamp-3">{proj.description}</p>
                                 </div>
-                                <a href={`/teacher/studio/project/${proj._id}`} className="mt-4 text-center text-sm font-semibold border border-blue-600 text-blue-600 rounded py-2 hover:bg-blue-50">
+                                <Link to={`/teacher/studio/project/${proj._id}`} className="mt-4 text-center text-sm font-semibold border border-blue-600 text-blue-600 rounded py-2 hover:bg-blue-50">
                                     Open Builder
-                                </a>
+                                </Link>
                             </div>
                         ))}
                     </div>

@@ -16,7 +16,7 @@ const LanguageSwitcher = () => {
         className="bg-transparent border-none text-sm font-medium text-gray-700 dark:text-gray-200 focus:ring-0 cursor-pointer"
         aria-label="Select Language"
       >
-        {availableLanguages.map(lang => (
+        {(Array.isArray(availableLanguages) ? availableLanguages : []).map(lang => (
           <option key={lang.code} value={lang.code} className="bg-white dark:bg-gray-800">
             {lang.nativeName} ({lang.name})
           </option>

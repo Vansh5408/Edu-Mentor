@@ -18,7 +18,7 @@ const errorHandler = (err, req, res, next) => {
   } else if (err.code === 11000) {
     const fields = err.keyValue ? Object.keys(err.keyValue).join(', ') : '';
     const handled = new ApiError(
-      400,
+      409,
       fields ? `Duplicate value entered for: ${fields}` : 'Duplicate field value entered'
     );
     statusCode = handled.statusCode;

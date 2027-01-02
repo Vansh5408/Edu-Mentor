@@ -11,58 +11,80 @@ const OfflineCoursePlayer = () => {
   const [fileUrl, setFileUrl] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [actionError, setActionError] = useState('');
+  const [completing, setCompleting] = useState(false);
   const videoRef = useRef(null);
 
   useEffect(() => {
+    let active = true;
+    let objectUrl = null;
+
+    const loadContent = async () => {
+      try {
+        setLoading(true);
+        setError(null);
+        setActionError('');
+        setMeta(null);
+        setFileUrl(null);
+
+        const metadata = await indexedDBService.getContentMeta(contentId);
+        if (!active) return;
+        if (!metadata) {
+          throw new Error('Content metadata not found');
+        }
+        setMeta(metadata);
+
+        const blob = await indexedDBService.getFile(contentId);
+        if (!active) return;
+        if (blob) {
+          objectUrl = URL.createObjectURL(blob);
+          setFileUrl(objectUrl);
+        }
+
+        await offlineService.trackOfflineActivity('ContentOpened', {
+          courseId: metadata.courseId,
+          lessonId: metadata.lessonId,
+        });
+      } catch (err) {
+        if (!active) return;
+        console.error(err);
+        setError('Failed to load offline content.');
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+
     loadContent();
     return () => {
-      if (fileUrl) URL.revokeObjectURL(fileUrl);
+      active = false;
+      if (objectUrl) {
+        URL.revokeObjectURL(objectUrl);
+      }
     };
   }, [contentId]);
 
-  const loadContent = async () => {
-    try {
-      setLoading(true);
-      const metadata = await indexedDBService.getContentMeta(contentId);
-      if (!metadata) {
-        throw new Error('Content metadata not found');
-      }
-      setMeta(metadata);
-
-      const blob = await indexedDBService.getFile(contentId);
-      if (blob) {
-        const url = URL.createObjectURL(blob);
-        setFileUrl(url);
-      }
-      
-      
-      await offlineService.trackOfflineActivity('ContentOpened', {
-        courseId: metadata.courseId,
-        lessonId: metadata.lessonId
-      });
-      
-    } catch (err) {
-      console.error(err);
-      setError('Failed to load offline content.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
   const handleMarkComplete = async () => {
-    if (meta) {
-       await indexedDBService.addToSyncQueue('LessonProgress', {
-         courseId: meta.courseId,
-         lessonId: meta.lessonId,
-         completed: true,
-         watchTime: videoRef.current ? videoRef.current.currentTime : 0
-       });
-       
-       if (navigator.onLine) {
-         offlineService.syncWithServer();
-       }
-       alert('Lesson marked as completed (will sync when online).');
-       navigate('/offline/library');
+    if (!meta || completing) return;
+    setCompleting(true);
+    setActionError('');
+    try {
+      await indexedDBService.addToSyncQueue('LessonProgress', {
+        courseId: meta.courseId,
+        lessonId: meta.lessonId,
+        completed: true,
+        watchTime: videoRef.current ? videoRef.current.currentTime : 0,
+      });
+
+      if (navigator.onLine) {
+        await offlineService.syncWithServer();
+      }
+      alert('Lesson marked as completed (will sync when online).');
+      navigate('/offline/library');
+    } catch (err) {
+      console.error('Failed to mark lesson complete:', err);
+      setActionError(err?.message || 'Failed to save lesson progress offline.');
+    } finally {
+      setCompleting(false);
     }
   };
 
@@ -77,6 +99,12 @@ const OfflineCoursePlayer = () => {
       >
         <FiArrowLeft /> Back to Library
       </button>
+
+      {actionError && (
+        <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm">
+          {actionError}
+        </div>
+      )}
 
       <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
         <div className="p-6 border-b border-gray-100 flex justify-between items-start">
@@ -93,9 +121,10 @@ const OfflineCoursePlayer = () => {
           </div>
           <button 
             onClick={handleMarkComplete}
-            className="flex items-center gap-2 px-4 py-2 bg-green-50 text-green-700 hover:bg-green-100 rounded-lg transition-colors font-medium"
+            disabled={completing}
+            className="flex items-center gap-2 px-4 py-2 bg-green-50 text-green-700 hover:bg-green-100 rounded-lg transition-colors font-medium disabled:opacity-50"
           >
-            <FiCheckCircle /> Mark Complete
+            <FiCheckCircle /> {completing ? 'Saving...' : 'Mark Complete'}
           </button>
         </div>
 
@@ -109,7 +138,15 @@ const OfflineCoursePlayer = () => {
               controlsList="nodownload"
             />
           ) : meta?.contentType === 'PDF' && fileUrl ? (
-            <iframe src={fileUrl} className="w-full h-[600px] border-0" title="PDF Viewer" />
+            <div className="w-full flex flex-col">
+              <iframe src={fileUrl} className="w-full h-[600px] border-0" title="PDF Viewer" />
+              <div className="p-2 text-center text-xs text-gray-500 bg-gray-50 border-t">
+                If your browser does not display embedded PDFs,{' '}
+                <a href={fileUrl} download={meta?.lesson?.title || 'lesson.pdf'} className="text-blue-600 underline">
+                  download the file
+                </a>.
+              </div>
+            </div>
           ) : (
              <div className="text-center text-gray-500 p-12">
                <FiPlayCircle className="text-6xl mx-auto mb-4 opacity-20" />

@@ -3,30 +3,63 @@ import { Shield, Key, CheckCircle } from 'lucide-react';
 import Button from '../Button/Button';
 import api from "../../services/apiClient";
 
+const isSafeImageUrl = (url) => {
+  if (typeof url !== 'string' || !url.trim()) return false;
+  const trimmed = url.trim();
+  if (trimmed.startsWith('data:image/')) return true;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+};
+
 const TwoFactorSetup = () => {
   const [step, setStep] = useState('initial'); 
   const [qrCode, setQrCode] = useState('');
   const [secret, setSecret] = useState('');
   const [token, setToken] = useState('');
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
 
   const initiateSetup = async () => {
+    setError('');
+    setLoading(true);
     try {
       const res = await api.post('/security/2fa/setup');
-      setQrCode(res?.data?.data?.qrCodeUrl || '');
-      setSecret(res?.data?.data?.secret || '');
+      const payload = res?.data?.data || res?.data || {};
+      const nextQr = payload.qrCodeUrl || payload.qrCode || '';
+      const nextSecret = payload.secret || '';
+      if (!nextQr && !nextSecret) {
+        setError('Two-factor authentication setup is not available yet.');
+        return;
+      }
+      setQrCode(nextQr);
+      setSecret(nextSecret);
       setStep('setup');
     } catch (err) {
-      setError('Failed to initiate 2FA setup');
+      setError(err?.response?.data?.message || 'Failed to initiate 2FA setup');
+    } finally {
+      setLoading(false);
     }
   };
 
   const verifySetup = async () => {
+    const trimmed = token.trim();
+    if (!/^\d{6}$/.test(trimmed)) {
+      setError('Enter the 6-digit verification code from your authenticator app.');
+      return;
+    }
+    setError('');
+    setLoading(true);
     try {
-      await api.post('/security/2fa/verify', { token });
+      await api.post('/security/2fa/verify', { token: trimmed });
       setStep('complete');
     } catch (err) {
-      setError('Invalid token. Please try again.');
+      setError(err?.response?.data?.message || 'Invalid token. Please try again.');
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -56,9 +89,10 @@ const TwoFactorSetup = () => {
           <p className="text-gray-500 dark:text-gray-400 mb-6">
             Add an extra layer of security to your account. Once enabled, you'll be required to enter both your password and an authentication code from your mobile app to sign in.
           </p>
-          <Button onClick={initiateSetup} className="flex items-center gap-2">
+          <Button onClick={initiateSetup} isLoading={loading} className="flex items-center gap-2">
             <Key size={18} /> Setup Authenticator App
           </Button>
+          {error && <p role="alert" className="text-red-500 text-sm mt-3">{error}</p>}
         </>
       )}
 
@@ -68,26 +102,36 @@ const TwoFactorSetup = () => {
             1. Scan this QR code with your Authenticator App (Google Authenticator, Authy, etc.)
           </p>
           <div className="bg-gray-100 dark:bg-gray-700 p-4 rounded-lg inline-block">
-            {}
-            <div className="w-48 h-48 bg-white flex items-center justify-center border text-xs text-gray-400">
-              QR Code Placeholder<br/>{secret}
-            </div>
+            {isSafeImageUrl(qrCode) ? (
+              <img src={qrCode} alt="Two-factor authentication QR code" className="w-48 h-48 bg-white rounded border" />
+            ) : (
+              <div className="w-48 h-48 bg-white flex flex-col items-center justify-center border text-xs text-gray-500 p-3 text-center gap-2">
+                <span>QR code image unavailable. Enter this setup key manually:</span>
+                {secret && <code className="font-mono text-gray-800 break-all">{secret}</code>}
+              </div>
+            )}
           </div>
+          {secret && isSafeImageUrl(qrCode) && (
+            <p className="text-xs text-gray-500 dark:text-gray-400">
+              Manual key: <code className="font-mono select-all">{secret}</code>
+            </p>
+          )}
           <p className="text-sm text-gray-600 dark:text-gray-300 mt-4">
             2. Enter the 6-digit code from your app below to verify:
           </p>
           <div className="flex gap-2 max-w-sm">
             <input 
-              type="text" 
-              maxLength="6"
+              type="text"
+              inputMode="numeric"
+              maxLength={6}
               value={token}
-              onChange={(e) => setToken(e.target.value)}
+              onChange={(e) => setToken(e.target.value.replace(/\D/g, ''))}
               placeholder="000000"
               className="flex-1 px-4 py-2 border rounded-lg dark:bg-gray-900 dark:border-gray-700 dark:text-white"
             />
-            <Button onClick={verifySetup}>Verify</Button>
+            <Button onClick={verifySetup} isLoading={loading}>Verify</Button>
           </div>
-          {error && <p className="text-red-500 text-sm">{error}</p>}
+          {error && <p role="alert" className="text-red-500 text-sm">{error}</p>}
         </div>
       )}
     </div>

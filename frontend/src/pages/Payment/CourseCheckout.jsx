@@ -7,29 +7,35 @@ import { createOrder as apiCreateOrder } from '../../services/Payment/paymentSer
 import { FiAlertCircle } from 'react-icons/fi';
 
 const CourseCheckout = () => {
-  const { cart, clearCart } = usePayment();
+  const { cart, clearCart } = usePayment() || {};
+  const safeCart = Array.isArray(cart) ? cart : [];
   const [order, setOrder] = useState(null);
   const [couponCode, setCouponCode] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
   const handleCreateOrder = async () => {
-    if (cart.length === 0) return;
+    if (safeCart.length === 0) return;
     setLoading(true);
     setError('');
     try {
-      const items = cart.map(p => ({ productId: p._id }));
+      const items = safeCart.map((p) => ({ productId: p._id || p.id }));
       const newOrder = await apiCreateOrder(items, couponCode);
-      setOrder(newOrder.data);
+      const resolvedOrder = newOrder?.data ?? newOrder;
+      if (!resolvedOrder || (!resolvedOrder._id && !resolvedOrder.id)) {
+        setError('Order creation returned an unexpected response. Please try again.');
+        return;
+      }
+      setOrder(resolvedOrder);
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to create order. Please try again.');
+      setError(err?.response?.data?.message || err?.message || 'Failed to create order. Please try again.');
     } finally {
       setLoading(false);
     }
   };
 
   const handlePaymentSuccess = () => {
-    clearCart();
+    clearCart?.();
     // Redirect to success page or dashboard handled in form
   };
 
@@ -42,7 +48,7 @@ const CourseCheckout = () => {
           <div className="space-y-6">
             <Cart />
             
-            {!order && cart.length > 0 && (
+            {!order && safeCart.length > 0 && (
               <CouponInput onApply={(code) => setCouponCode(code)} disabled={loading} />
             )}
             
@@ -58,7 +64,7 @@ const CourseCheckout = () => {
             {!order ? (
               <button 
                 onClick={handleCreateOrder}
-                disabled={cart.length === 0 || loading}
+                disabled={safeCart.length === 0 || loading}
                 className="w-full py-4 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold shadow-md transition-colors disabled:opacity-50"
               >
                 {loading ? 'Processing...' : 'Proceed to Payment'}

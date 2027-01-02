@@ -5,9 +5,7 @@ export const teacherApi = {
   getStudents: () => apiClient.get('/teacher/students'),
   
   getAssignments: () => apiClient.get('/assignments'),
-  createAssignment: (data) => apiClient.post('/assignments', data, {
-    headers: { 'Content-Type': 'multipart/form-data' }
-  }),
+  createAssignment: (data) => apiClient.post('/assignments', data),
   updateAssignment: (id, data) => apiClient.put(`/assignments/${id}`, data),
   deleteAssignment: (id) => apiClient.delete(`/assignments/${id}`)
 };

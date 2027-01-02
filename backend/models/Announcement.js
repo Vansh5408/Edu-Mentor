@@ -39,4 +39,4 @@ const announcementSchema = new mongoose.Schema({
   }
 }, { timestamps: true });
 
-module.exports = mongoose.models.Announcement || mongoose.model('Announcement', announcementSchema);
+module.exports = mongoose.models.CmsAnnouncement || mongoose.model('CmsAnnouncement', announcementSchema);

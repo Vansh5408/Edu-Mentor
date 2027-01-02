@@ -1,5 +1,6 @@
-import React, { createContext, useContext, useState, useCallback, useRef } from 'react';
+import React, { createContext, useContext, useState, useCallback } from 'react';
 import api, { API_BASE_URL } from "../services/apiClient";
+import { extractApiError } from "../utils/roleUtils";
 
 const AICopilotContext = createContext(null);
 
@@ -14,110 +15,158 @@ export const AICopilotProvider = ({ children }) => {
   const [activeConversation, setActiveConversation] = useState(null);
   const [messages, setMessages] = useState([]);
   const [isStreaming, setIsStreaming] = useState(false);
-  
+
   const [prompts, setPrompts] = useState([]);
-  const [workflows, setWorkflows] = useState([]);
-  
+  const [workflows] = useState([]);
+
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
   const fetchConversations = useCallback(async () => {
     try {
-      const res = await api.get('/ai/conversations');
+      setError(null);
+      const res = await api.get('/ai/copilot/conversations');
       setConversations(Array.isArray(res?.data?.data) ? res.data.data : []);
-    } catch (err) { setError(err.message); }
+    } catch (err) {
+      setError(extractApiError(err, 'Failed to fetch conversations'));
+    }
   }, []);
 
   const loadConversation = useCallback(async (id) => {
     setLoading(true);
+    setError(null);
     try {
-      const res = await api.get(`/ai/conversations/${id}`);
+      const res = await api.get(`/ai/copilot/conversations/${id}`);
       const convo = res?.data?.data || null;
       setActiveConversation(convo);
       setMessages(Array.isArray(convo?.messages) ? convo.messages : []);
-    } catch (err) { setError(err.message); }
-    finally { setLoading(false); }
+    } catch (err) {
+      setError(extractApiError(err, 'Failed to load conversation'));
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   const sendMessage = async (messageText, contextData = {}) => {
-    
-    const tempUserMsg = { role: 'user', content: messageText, _id: Date.now().toString() };
-    setMessages(prev => [...prev, tempUserMsg]);
+    const trimmed = typeof messageText === 'string' ? messageText.trim() : '';
+    if (!trimmed) return;
+
+    const tempUserMsg = { role: 'user', content: trimmed, _id: `user_${Date.now()}` };
+    const tempAiMsgId = `ai_${Date.now()}`;
+    setMessages((prev) => [...prev, tempUserMsg]);
     setIsStreaming(true);
+    setError(null);
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 90000);
 
     try {
       const token = localStorage.getItem('accessToken');
-      
-      const response = await fetch(`${API_BASE_URL}/ai/chat`, {
+      const response = await fetch(`${API_BASE_URL}/ai/copilot/chat`, {
         method: 'POST',
+        credentials: 'include',
+        signal: controller.signal,
         headers: {
           'Content-Type': 'application/json',
-          ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({
-          message: messageText,
+          message: trimmed,
           conversationId: activeConversation?._id,
-          contextData
-        })
+          contextData,
+        }),
       });
 
       if (!response.ok || !response.body) {
-        throw new Error(`AI chat request failed (${response.status})`);
+        let serverMessage = `AI chat request failed (${response.status})`;
+        try {
+          const errJson = await response.json();
+          if (errJson?.message) serverMessage = errJson.message;
+        } catch {
+          // Non-JSON error body
+        }
+        throw new Error(serverMessage);
       }
 
       const reader = response.body.getReader();
       const decoder = new TextDecoder('utf-8');
+      let buffer = '';
       let aiResponseText = '';
-      
-      // Setup temporary AI message block
-      const tempAiMsgId = 'ai_' + Date.now().toString();
-      setMessages(prev => [...prev, { role: 'assistant', content: '', _id: tempAiMsgId }]);
+      let streamError = null;
+      let streamDone = false;
 
-      while (true) {
+      setMessages((prev) => [...prev, { role: 'assistant', content: '', _id: tempAiMsgId }]);
+
+      while (!streamDone) {
         const { done, value } = await reader.read();
         if (done) break;
-        
-        const chunkStr = decoder.decode(value, { stream: true });
-        const events = chunkStr.split('\n\n').filter(Boolean);
-        
-        for (let ev of events) {
-          if (ev.startsWith('data: ')) {
-            const dataStr = ev.substring(6);
-            try {
-              const data = JSON.parse(dataStr);
-              if (data._done) {
-                 if (!activeConversation) fetchConversations(); 
-                 break;
-              }
-              if (data.error) {
-                 throw new Error(data.error);
-              }
-              
-              aiResponseText += data.chunk;
-              
-              
-              setMessages(prev => prev.map(msg => 
+
+        buffer += decoder.decode(value, { stream: true });
+        const events = buffer.split('\n\n');
+        buffer = events.pop() || '';
+
+        for (const ev of events) {
+          const line = ev
+            .split(/\r?\n/)
+            .find((l) => l.startsWith('data: '));
+          if (!line) continue;
+
+          const dataStr = line.slice(6).trim();
+          if (!dataStr) continue;
+
+          let data;
+          try {
+            data = JSON.parse(dataStr);
+          } catch (parseErr) {
+            console.error('Parse error stream', parseErr);
+            continue;
+          }
+
+          if (data.error) {
+            streamError = typeof data.error === 'string' ? data.error : 'AI stream failed';
+            streamDone = true;
+            break;
+          }
+          if (data._done) {
+            if (!activeConversation) fetchConversations();
+            streamDone = true;
+            break;
+          }
+          if (typeof data.chunk === 'string') {
+            aiResponseText += data.chunk;
+            setMessages((prev) =>
+              prev.map((msg) =>
                 msg._id === tempAiMsgId ? { ...msg, content: aiResponseText } : msg
-              ));
-              
-            } catch (e) {
-              console.error("Parse error stream", e);
-            }
+              )
+            );
           }
         }
       }
+
+      if (streamError) {
+        throw new Error(streamError);
+      }
     } catch (err) {
-      setError(err.message);
+      const msg =
+        err?.name === 'AbortError'
+          ? 'AI response timed out. Please try again.'
+          : extractApiError(err, 'Failed to send message');
+      setError(msg);
+      setMessages((prev) => prev.filter((m) => m._id !== tempAiMsgId || m.content));
     } finally {
+      clearTimeout(timeoutId);
       setIsStreaming(false);
     }
   };
 
   const fetchPrompts = useCallback(async () => {
     try {
-      const res = await api.get('/ai/prompts');
+      setError(null);
+      const res = await api.get('/ai/copilot/prompts');
       setPrompts(Array.isArray(res?.data?.data) ? res.data.data : []);
-    } catch (err) { setError(err.message); }
+    } catch (err) {
+      setError(extractApiError(err, 'Failed to fetch prompts'));
+    }
   }, []);
 
   const value = {

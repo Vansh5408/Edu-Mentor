@@ -26,12 +26,13 @@ const AssignmentManager = () => {
   useEffect(() => {
     const loadCourses = async () => {
       try {
-        const res = await courseApi.getAllCourses();
+        const res = await courseApi.getAllCourses({ includeDrafts: true });
         const payload = res?.data?.data ?? res?.data ?? [];
         const list = Array.isArray(payload) ? payload : payload.courses || [];
         setCourses(Array.isArray(list) ? list : []);
       } catch (err) {
         console.error('Failed to load courses for assignment selector', err);
+        setFeedback({ type: 'error', text: err.response?.data?.message || 'Unable to load courses.' });
       }
     };
     loadCourses();

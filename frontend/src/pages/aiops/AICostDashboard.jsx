@@ -3,10 +3,17 @@ import { useAIOps } from '../../context/AIOpsContext';
 
 const AICostDashboard = () => {
   const { usageMetrics, fetchUsage } = useAIOps();
+  const safeUsageMetrics = Array.isArray(usageMetrics) ? usageMetrics : [];
 
   useEffect(() => {
     fetchUsage();
-  }, []);
+  }, [fetchUsage]);
+
+  const formatDate = (value) => {
+    if (!value) return '—';
+    const d = new Date(value);
+    return Number.isNaN(d.getTime()) ? '—' : d.toLocaleDateString();
+  };
 
   return (
     <div className="p-8 max-w-6xl mx-auto space-y-8">
@@ -28,16 +35,16 @@ const AICostDashboard = () => {
               </tr>
             </thead>
             <tbody>
-              {usageMetrics.map(metric => (
-                <tr key={metric._id} className="bg-white border-b hover:bg-gray-50">
-                  <td className="px-6 py-4">{new Date(metric.date).toLocaleDateString()}</td>
-                  <td className="px-6 py-4">{metric.aggregationLevel}</td>
-                  <td className="px-6 py-4">{metric.totalRequests.toLocaleString()}</td>
-                  <td className="px-6 py-4 font-mono">{metric.totalTokens.toLocaleString()}</td>
-                  <td className="px-6 py-4 font-semibold text-red-600">${metric.totalCost.toFixed(4)}</td>
+              {safeUsageMetrics.map((metric, idx) => (
+                <tr key={metric._id || idx} className="bg-white border-b hover:bg-gray-50">
+                  <td className="px-6 py-4">{formatDate(metric.date)}</td>
+                  <td className="px-6 py-4">{metric.aggregationLevel || '—'}</td>
+                  <td className="px-6 py-4">{(Number(metric.totalRequests) || 0).toLocaleString()}</td>
+                  <td className="px-6 py-4 font-mono">{(Number(metric.totalTokens) || 0).toLocaleString()}</td>
+                  <td className="px-6 py-4 font-semibold text-red-600">${(Number(metric.totalCost) || 0).toFixed(4)}</td>
                 </tr>
               ))}
-              {usageMetrics.length === 0 && (
+              {safeUsageMetrics.length === 0 && (
                 <tr>
                   <td colSpan="5" className="px-6 py-8 text-center text-gray-500">No cost data available.</td>
                 </tr>

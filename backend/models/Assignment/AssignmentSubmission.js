@@ -2,7 +2,7 @@ const mongoose = require('mongoose');
 
 const assignmentSubmissionSchema = new mongoose.Schema({
   assignmentRef: { type: mongoose.Schema.Types.ObjectId, ref: 'Assignment', required: true },
-  studentRef: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  studentRef: { type: mongoose.Schema.Types.ObjectId, ref: 'Student', required: true },
 
   submissionFiles: [{ type: String }],
   submissionText: { type: String },

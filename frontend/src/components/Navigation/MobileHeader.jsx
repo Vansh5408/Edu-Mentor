@@ -25,12 +25,11 @@ const MobileHeader = ({ onMenuClick }) => {
             <ConnectionStatus />
           </div>
           <Link 
-            to="/notifications"
+            to="/student/notifications"
             className="p-2 text-gray-600 hover:text-primary active:bg-gray-100 rounded-full touch-manipulation relative"
             aria-label="Notifications"
           >
             <FiBell className="text-xl" />
-            <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-red-500 rounded-full border-2 border-white"></span>
           </Link>
         </div>
       </div>

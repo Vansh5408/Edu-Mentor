@@ -24,13 +24,14 @@ const DEFAULT_FAQS = [
 ];
 
 const FAQPage = () => {
-  const { faqs = [], fetchFAQs, loading } = useCMS() || {};
+  const { faqs, fetchFAQs, loading, error } = useCMS() || {};
+  const safeFaqs = Array.isArray(faqs) ? faqs : [];
 
   useEffect(() => {
     if (fetchFAQs) fetchFAQs();
   }, [fetchFAQs]);
 
-  const displayedFaqs = faqs.length > 0 ? faqs : DEFAULT_FAQS;
+  const displayedFaqs = safeFaqs.length > 0 ? safeFaqs : DEFAULT_FAQS;
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">
@@ -43,12 +44,18 @@ const FAQPage = () => {
             subtitle="Everything you need to know about courses, mock tests, and accounts."
           />
 
+          {error && (
+            <div className="mt-6 bg-amber-50 border border-amber-200 text-amber-800 rounded-xl p-4 text-sm text-center">
+              Live FAQs could not be loaded ({error}). Showing standard platform answers below.
+            </div>
+          )}
+
           {loading ? (
             <div className="text-center py-12 text-slate-500">Loading FAQs...</div>
           ) : (
             <div className="mt-8">
-              {displayedFaqs.map((faq) => (
-                <FAQAccordion key={faq._id} question={faq.question} answer={faq.answer} />
+              {displayedFaqs.map((faq, i) => (
+                <FAQAccordion key={faq._id || i} question={faq.question} answer={faq.answer} />
               ))}
             </div>
           )}

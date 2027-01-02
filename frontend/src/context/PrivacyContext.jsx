@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useCallback } from 'react';
 import { privacyApi } from '../services/privacyApi';
+import { extractApiError } from '../utils/roleUtils';
 
 const PrivacyContext = createContext();
 
@@ -16,10 +17,11 @@ export const PrivacyProvider = ({ children }) => {
   const fetchProfile = useCallback(async () => {
     try {
       setLoading(true);
+      setError(null);
       const res = await privacyApi.getProfile();
       setProfile(res?.data ?? null);
     } catch (err) {
-      setError(err.message || 'Failed to load privacy profile');
+      setError(extractApiError(err, 'Failed to load privacy profile'));
     } finally {
       setLoading(false);
     }

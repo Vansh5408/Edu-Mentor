@@ -1,15 +1,26 @@
 import axios from 'axios';
 
+const normalizeApiBaseUrl = (rawUrl) => {
+  const clean = rawUrl.trim().replace(/\/+$/, '');
+  if (!clean) return '';
+  if (/\/api\/v1$/i.test(clean)) return clean;
+  if (/\/api$/i.test(clean)) return `${clean}/v1`;
+  return `${clean}/api/v1`;
+};
+
 const resolveApiBaseUrl = () => {
   const envUrl = import.meta.env.VITE_API_URL?.trim();
   if (envUrl) {
-    const clean = envUrl.replace(/\/+$/, '');
-    return clean.endsWith('/api/v1') ? clean : `${clean}/api/v1`;
+    const normalized = normalizeApiBaseUrl(envUrl);
+    if (normalized) return normalized;
   }
   if (import.meta.env.DEV) {
     return '/api/v1';
   }
-  return 'http://localhost:5000/api/v1';
+  console.error(
+    '[apiClient] VITE_API_URL is missing in this production build. Falling back to same-origin /api/v1 — set VITE_API_URL in your deployment environment.'
+  );
+  return '/api/v1';
 };
 
 export const API_BASE_URL = resolveApiBaseUrl();
@@ -17,10 +28,10 @@ export const API_BASE_URL = resolveApiBaseUrl();
 export const SOCKET_BASE_URL = (() => {
   const envSocket = import.meta.env.VITE_SOCKET_URL?.trim();
   if (envSocket) return envSocket.replace(/\/+$/, '');
-  if (API_BASE_URL.startsWith('http')) {
-    return API_BASE_URL.replace(/\/api\/v1\/?$/, '');
+  if (/^https?:\/\//i.test(API_BASE_URL)) {
+    return API_BASE_URL.replace(/\/api\/v1\/?$/i, '');
   }
-  return typeof window !== 'undefined' ? window.location.origin : 'http://localhost:5000';
+  return typeof window !== 'undefined' ? window.location.origin : '';
 })();
 
 const PUBLIC_PATH_PREFIXES = [
@@ -40,7 +51,7 @@ const PUBLIC_PATH_PREFIXES = [
   '/announcements',
 ];
 
-const isPublicPath = (pathname = '') => {
+export const isPublicPath = (pathname = '') => {
   if (pathname === '/' || pathname === '') return true;
   return PUBLIC_PATH_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
 };
@@ -53,19 +64,21 @@ const isAuthEndpoint = (url = '') => {
     url.includes('/auth/logout') ||
     url.includes('/auth/forgot-password') ||
     url.includes('/auth/reset-password') ||
-    url.includes('/auth/verify-email')
+    url.includes('/auth/change-password') ||
+    url.includes('/auth/verify-email') ||
+    url.includes('/auth/resend-verification')
   );
 };
 
 const apiClient = axios.create({
   baseURL: API_BASE_URL,
   withCredentials: true,
-  timeout: 15000,
+  timeout: 60000,
 });
 
 apiClient.interceptors.request.use(
   (config) => {
-    const token = localStorage.getItem('accessToken');
+    const token = typeof window !== 'undefined' ? localStorage.getItem('accessToken') : null;
     if (token) {
       config.headers = config.headers || {};
       config.headers.Authorization = `Bearer ${token}`;
@@ -98,15 +111,17 @@ apiClient.interceptors.response.use(
     try {
       if (!refreshPromise) {
         refreshPromise = axios
-          .post(`${API_BASE_URL}/auth/refresh`, {}, { withCredentials: true, timeout: 10000 })
+          .post(`${API_BASE_URL}/auth/refresh`, {}, { withCredentials: true, timeout: 30000 })
           .then((res) => {
             const newToken = res.data?.data?.accessToken || res.data?.accessToken;
             if (!newToken) {
               throw new Error('Refresh response did not include an access token');
             }
-            localStorage.setItem('accessToken', newToken);
+            if (typeof window !== 'undefined') {
+              localStorage.setItem('accessToken', newToken);
+              window.dispatchEvent(new CustomEvent('auth:refreshed', { detail: { token: newToken } }));
+            }
             apiClient.defaults.headers.common.Authorization = `Bearer ${newToken}`;
-            window.dispatchEvent(new CustomEvent('auth:refreshed', { detail: { token: newToken } }));
             return newToken;
           })
           .finally(() => {
@@ -119,12 +134,16 @@ apiClient.interceptors.response.use(
       originalRequest.headers.Authorization = `Bearer ${newToken}`;
       return apiClient(originalRequest);
     } catch (refreshError) {
-      localStorage.removeItem('accessToken');
-      delete apiClient.defaults.headers.common.Authorization;
-      window.dispatchEvent(new CustomEvent('auth:expired'));
-
-      if (typeof window !== 'undefined' && !isPublicPath(window.location.pathname)) {
-        window.location.assign('/login');
+      const refreshStatus = refreshError?.response?.status;
+      if (refreshStatus === 401 || refreshStatus === 403) {
+        if (typeof window !== 'undefined') {
+          localStorage.removeItem('accessToken');
+        }
+        delete apiClient.defaults.headers.common.Authorization;
+        if (typeof window !== 'undefined') {
+          const shouldRedirect = !isPublicPath(window.location.pathname);
+          window.dispatchEvent(new CustomEvent('auth:expired', { detail: { redirect: shouldRedirect } }));
+        }
       }
       return Promise.reject(refreshError);
     }

@@ -8,12 +8,29 @@ const AppError = require('../utils/AppError');
 
 
 const getPlatformStats = async () => {
-  const [totalStudents, totalTeachers, totalCourses, publishedCourses, draftCourses] = await Promise.all([
-    Student.countDocuments(),
-    Teacher.countDocuments(),
+  const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+
+  const [
+    totalStudents,
+    totalTeachers,
+    totalCourses,
+    publishedCourses,
+    draftCourses,
+    dauStudents,
+    dauTeachers,
+    mauStudents,
+    mauTeachers
+  ] = await Promise.all([
+    Student.countDocuments({ status: { $ne: 'Deleted' } }),
+    Teacher.countDocuments({ status: { $ne: 'Deleted' } }),
     Course.countDocuments(),
     Course.countDocuments({ status: 'Published' }),
-    Course.countDocuments({ status: 'Draft' })
+    Course.countDocuments({ status: 'Draft' }),
+    Student.countDocuments({ lastLogin: { $gte: oneDayAgo } }),
+    Teacher.countDocuments({ lastLogin: { $gte: oneDayAgo } }),
+    Student.countDocuments({ lastLogin: { $gte: thirtyDaysAgo } }),
+    Teacher.countDocuments({ lastLogin: { $gte: thirtyDaysAgo } })
   ]);
 
   return {
@@ -22,26 +39,27 @@ const getPlatformStats = async () => {
     totalCourses,
     publishedCourses,
     draftCourses,
-    dailyActiveUsers: 1450, 
-    monthlyActiveUsers: 45000 
+    dailyActiveUsers: dauStudents + dauTeachers,
+    monthlyActiveUsers: mauStudents + mauTeachers
   };
 };
 
 
 const getUsers = async (roleFilter) => {
+  const normalizedRole = roleFilter ? String(roleFilter).trim().toLowerCase() : '';
   let users = [];
   
-  if (!roleFilter || roleFilter === 'Student') {
+  if (!normalizedRole || normalizedRole === 'student') {
     const students = await Student.find({}).select('-password').sort({ createdAt: -1 }).lean();
     users = [...users, ...students.map(s => ({ ...s, role: 'Student' }))];
   }
   
-  if (!roleFilter || roleFilter === 'Teacher') {
+  if (!normalizedRole || normalizedRole === 'teacher') {
     const teachers = await Teacher.find({}).select('-password').sort({ createdAt: -1 }).lean();
     users = [...users, ...teachers.map(t => ({ ...t, role: 'Teacher' }))];
   }
 
-  if (!roleFilter || roleFilter === 'Admin') {
+  if (!normalizedRole || normalizedRole === 'admin') {
     const admins = await Admin.find({}).select('-password').sort({ createdAt: -1 }).lean();
     users = [...users, ...admins.map(a => ({ ...a, role: 'Admin' }))];
   }
@@ -68,10 +86,16 @@ const updateUserStatus = async (adminId, userId, newStatus) => {
   user.status = newStatus;
   await user.save();
   
+  const actionType = newStatus === 'Suspended'
+    ? 'User Suspended'
+    : newStatus === 'Active'
+      ? 'User Activated'
+      : 'User Updated';
+
   await AuditLog.create({
     adminId,
-    actionType: newStatus === 'Suspended' ? 'User Suspended' : 'User Updated',
-    resourceId: user._id,
+    actionType,
+    resourceId: user._id.toString(),
     resourceModel: userModel,
     details: `Status changed to ${newStatus}`
   });
@@ -81,17 +105,21 @@ const updateUserStatus = async (adminId, userId, newStatus) => {
 
 
 const getPendingCourses = async () => {
-  return await Course.find({ status: 'Pending' }).populate('createdBy', 'name email');
+  return await Course.find({ status: 'Pending' }).populate('teacherRef', 'fullName name email');
 };
 
 const approveCourse = async (adminId, courseId) => {
-  const course = await Course.findByIdAndUpdate(courseId, { status: 'Published' }, { new: true });
+  const course = await Course.findByIdAndUpdate(
+    courseId,
+    { status: 'Published', published: true, isPublished: true },
+    { returnDocument: 'after' }
+  );
   if (!course) throw new AppError('Course not found', 404);
   
   await AuditLog.create({
     adminId,
     actionType: 'Course Approved',
-    resourceId: course._id,
+    resourceId: course._id.toString(),
     resourceModel: 'Course',
     details: `Course "${course.title}" approved for publishing.`
   });
@@ -101,7 +129,7 @@ const approveCourse = async (adminId, courseId) => {
 
 
 const getAuditLogs = async () => {
-  return await AuditLog.find().populate('adminId', 'name email').sort({ createdAt: -1 }).limit(100);
+  return await AuditLog.find().populate('adminId', 'fullName name email').sort({ createdAt: -1 }).limit(100);
 };
 
 module.exports = {

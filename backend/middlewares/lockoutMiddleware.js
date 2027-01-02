@@ -11,9 +11,17 @@ const checkAccountLockout = async (req, res, next) => {
     if (!email) return next();
 
     let maxAttempts = 5;
-    const adminPolicy = await SecurityPolicy.findOne({ role: /^admin$/i }).lean();
-    if (adminPolicy && adminPolicy.maxFailedLogins > 0) {
-      maxAttempts = adminPolicy.maxFailedLogins;
+    const requestedRole = typeof (req.body && req.body.role) === 'string'
+      ? req.body.role.trim()
+      : '';
+    if (requestedRole) {
+      const escapedRole = requestedRole.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const rolePolicy = await SecurityPolicy.findOne({
+        role: { $regex: new RegExp(`^${escapedRole}$`, 'i') }
+      }).lean();
+      if (rolePolicy && rolePolicy.maxFailedLogins > 0) {
+        maxAttempts = rolePolicy.maxFailedLogins;
+      }
     }
 
     const windowStart = new Date(Date.now() - 15 * 60 * 1000);

@@ -3,7 +3,7 @@ const mongoose = require('mongoose');
 const examAuditReportSchema = new mongoose.Schema({
   sessionId: { type: mongoose.Schema.Types.ObjectId, ref: 'ExamSession', required: true, unique: true },
   examId: { type: mongoose.Schema.Types.ObjectId, ref: 'Exam', required: true },
-  studentId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  studentId: { type: mongoose.Schema.Types.ObjectId, ref: 'Student', required: true },
   attemptId: { type: mongoose.Schema.Types.ObjectId, ref: 'ExamAttempt', required: true },
   tenantId: { type: mongoose.Schema.Types.ObjectId, ref: 'Tenant' },
   

@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useCallback } from 'react';
 import api from "../services/apiClient";
+import { extractApiError } from "../utils/roleUtils";
 
 const IAMContext = createContext(null);
 
@@ -14,37 +15,37 @@ export const IAMProvider = ({ children }) => {
   const [roles, setRoles] = useState([]);
   const [permissions, setPermissions] = useState([]);
   const [auditLogs, setAuditLogs] = useState([]);
-  
+
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
   const fetchOrganizations = useCallback(async () => {
     try {
       const res = await api.get('/iam/organizations');
-      setOrganizations(res.data.data);
-    } catch (err) { setError(err.message); }
+      setOrganizations(Array.isArray(res?.data?.data) ? res.data.data : []);
+    } catch (err) { setError(extractApiError(err, 'Failed to fetch organizations')); }
   }, []);
 
   const fetchRoles = useCallback(async () => {
     try {
       const res = await api.get('/iam/roles');
-      setRoles(res.data.data);
-    } catch (err) { setError(err.message); }
+      setRoles(Array.isArray(res?.data?.data) ? res.data.data : []);
+    } catch (err) { setError(extractApiError(err, 'Failed to fetch roles')); }
   }, []);
 
   const fetchPermissions = useCallback(async () => {
     try {
       const res = await api.get('/iam/permissions');
-      setPermissions(res.data.data);
-    } catch (err) { setError(err.message); }
+      setPermissions(Array.isArray(res?.data?.data) ? res.data.data : []);
+    } catch (err) { setError(extractApiError(err, 'Failed to fetch permissions')); }
   }, []);
 
   const fetchAuditLogs = useCallback(async () => {
     setLoading(true);
     try {
       const res = await api.get('/iam/audit');
-      setAuditLogs(res.data.data);
-    } catch (err) { setError(err.message); }
+      setAuditLogs(Array.isArray(res?.data?.data) ? res.data.data : []);
+    } catch (err) { setError(extractApiError(err, 'Failed to fetch audit logs')); }
     finally { setLoading(false); }
   }, []);
 
@@ -53,7 +54,7 @@ export const IAMProvider = ({ children }) => {
     try {
       await api.post('/iam/roles', roleData);
       await fetchRoles();
-    } catch (err) { setError(err.message); throw err; }
+    } catch (err) { setError(extractApiError(err, 'Failed to create role')); throw err; }
     finally { setLoading(false); }
   };
 
@@ -62,7 +63,7 @@ export const IAMProvider = ({ children }) => {
     try {
       await api.post('/iam/permissions', permissionData);
       await fetchPermissions();
-    } catch (err) { setError(err.message); throw err; }
+    } catch (err) { setError(extractApiError(err, 'Failed to create permission')); throw err; }
     finally { setLoading(false); }
   };
 

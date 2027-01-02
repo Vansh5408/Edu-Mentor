@@ -9,13 +9,23 @@ const ErrorMonitoring = () => {
 
   if (loading) return <div className="p-8 text-center text-gray-500">Loading Error Logs...</div>;
 
-  const filteredErrors = (errors || []).filter(err => {
-    const matchesSearch = err.message.toLowerCase().includes(searchTerm.toLowerCase()) || err.errorClass.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesHandled = filterHandled === 'All' ? true : filterHandled === 'Handled' ? err.handled : !err.handled;
+  const safeErrors = Array.isArray(errors) ? errors : [];
+  const filteredErrors = safeErrors.filter((err) => {
+    const query = searchTerm.toLowerCase();
+    const matchesSearch =
+      (err?.message || '').toLowerCase().includes(query) ||
+      (err?.errorClass || '').toLowerCase().includes(query);
+    const matchesHandled = filterHandled === 'All' ? true : filterHandled === 'Handled' ? err?.handled : !err?.handled;
     return matchesSearch && matchesHandled;
   });
 
-  const unhandledCount = (errors || []).filter(e => !e.handled).length;
+  const unhandledCount = safeErrors.filter((e) => !e?.handled).length;
+
+  const formatTimestamp = (value) => {
+    if (!value) return '—';
+    const d = new Date(value);
+    return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString();
+  };
 
   return (
     <div className="p-6 max-w-7xl mx-auto space-y-6">
@@ -91,7 +101,7 @@ const ErrorMonitoring = () => {
                     {err.serviceName}
                   </td>
                   <td className="p-4 align-top text-sm text-gray-500">
-                    {new Date(err.timestamp).toLocaleString()}
+                    {formatTimestamp(err.timestamp)}
                   </td>
                   <td className="p-4 align-top">
                     {err.handled ? 

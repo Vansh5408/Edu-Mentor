@@ -2,17 +2,25 @@ const Workflow = require('../models/Workflow');
 const WorkflowExecution = require('../models/WorkflowExecution');
 const WorkflowQueue = require('../models/WorkflowQueue');
 const ruleEngine = require('./ruleEngine');
-const approvalEngine = require('./approvalEngine'); 
+const approvalEngine = require('./approvalEngine');
 const logger = require('../utils/logger');
 
 class WorkflowEngine {
-    async startWorkflow(workflowId, triggerPayload) {
-    const workflow = await Workflow.findById(workflowId);
+  constructor() {
+    approvalEngine.setResumeHandler((executionId, stepId, isApproved) =>
+      this.resumeWorkflowAfterApproval(executionId, stepId, isApproved)
+    );
+  }
+
+  async startWorkflow(workflowId, triggerPayload, organizationId = null) {
+    const query = organizationId ? { _id: workflowId, organizationId } : { _id: workflowId };
+    const workflow = await Workflow.findOne(query);
     if (!workflow || !workflow.isActive) {
       throw new Error('Workflow not found or inactive');
     }
 
-    const startNode = workflow.nodes.find(n => n.type === 'start');
+    const nodes = Array.isArray(workflow.nodes) ? workflow.nodes : [];
+    const startNode = nodes.find(n => n && n.type === 'start');
     if (!startNode) {
       throw new Error('Workflow has no start node');
     }
@@ -33,29 +41,27 @@ class WorkflowEngine {
 
     await execution.save();
 
-    
     await this.triggerNextStep(execution._id, workflow, startNode.id);
     return execution;
   }
 
-    async triggerNextStep(executionId, workflow, currentStepId, handleType = null) {
+  async triggerNextStep(executionId, workflow, currentStepId, handleType = null) {
+    if (!workflow) return;
     const execution = await WorkflowExecution.findById(executionId);
-    if (execution.status !== 'IN_PROGRESS') return;
+    if (!execution || execution.status !== 'IN_PROGRESS') return;
 
-    let edges = workflow.edges.filter(e => e.source === currentStepId);
-    
-    
+    const allEdges = Array.isArray(workflow.edges) ? workflow.edges : [];
+    let edges = allEdges.filter(e => e && e.source === currentStepId);
+
     if (handleType) {
       edges = edges.filter(e => e.sourceHandle === handleType);
     }
 
     if (edges.length === 0) {
-      
       await this.completeWorkflow(executionId);
       return;
     }
 
-    
     for (const edge of edges) {
       const targetNodeId = edge.target;
       await WorkflowQueue.create({
@@ -67,17 +73,29 @@ class WorkflowEngine {
     }
   }
 
-    async executeStep(executionId, stepId) {
+  async executeStep(executionId, stepId) {
     const execution = await WorkflowExecution.findById(executionId).populate('workflowId');
     if (!execution || execution.status !== 'IN_PROGRESS') return;
 
     const workflow = execution.workflowId;
-    const node = workflow.nodes.find(n => n.id === stepId);
+    if (!workflow || !Array.isArray(workflow.nodes)) {
+      execution.status = 'FAILED';
+      execution.executionLogs.push({
+        stepId,
+        action: 'WORKFLOW_LOAD',
+        status: 'ERROR',
+        message: 'Associated workflow not found'
+      });
+      await execution.save();
+      return;
+    }
 
+    const node = workflow.nodes.find(n => n && n.id === stepId);
     if (!node) {
       throw new Error(`Node ${stepId} not found in workflow`);
     }
 
+    const nodeData = node.data || {};
     execution.currentStepId = stepId;
     let nextHandle = null;
     let status = 'SUCCESS';
@@ -85,25 +103,22 @@ class WorkflowEngine {
 
     try {
       switch (node.type) {
-        case 'condition':
-          const conditionResult = ruleEngine.evaluate(node.data.conditions, execution.stateData);
+        case 'condition': {
+          const conditionResult = ruleEngine.evaluate(nodeData.conditions, execution.stateData);
           nextHandle = conditionResult ? 'true' : 'false';
           message = `Condition evaluated to ${conditionResult}`;
           break;
+        }
         case 'approval':
           await approvalEngine.createApprovalRequest(execution, node);
           status = 'WAITING';
           message = 'Waiting for approval';
-          
           break;
         case 'email':
-          
-          logger.info(`Sending email to ${node.data.to} with subject: ${node.data.subject}`);
-          
+          logger.info(`Sending email to ${nodeData.to} with subject: ${nodeData.subject}`);
           break;
         case 'data_update':
-          
-          logger.info(`Updating data: ${JSON.stringify(node.data)}`);
+          logger.info(`Updating data: ${JSON.stringify(nodeData)}`);
           break;
         case 'end':
           await this.completeWorkflow(executionId);
@@ -141,10 +156,10 @@ class WorkflowEngine {
 
   async resumeWorkflowAfterApproval(executionId, stepId, isApproved) {
     const execution = await WorkflowExecution.findById(executionId).populate('workflowId');
-    if (!execution) return;
+    if (!execution || !execution.workflowId) return;
 
     const nextHandle = isApproved ? 'approved' : 'rejected';
-    
+
     execution.executionLogs.push({
       stepId,
       action: 'approval',

@@ -1,8 +1,14 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
 import { useCMS } from '../../../../context/CMSContext';
 
 const CMSDashboard = () => {
   const { pages, blogPosts, loading } = useCMS();
+
+  if (loading) return <div className="p-6">Loading CMS Dashboard...</div>;
+
+  const pageCount = Array.isArray(pages) ? pages.length : 0;
+  const blogCount = Array.isArray(blogPosts) ? blogPosts.length : 0;
 
   return (
     <div className="p-6">
@@ -10,11 +16,11 @@ const CMSDashboard = () => {
       <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
         <div className="bg-white shadow rounded-lg p-6">
           <h2 className="text-xl font-semibold text-gray-700">Total Pages</h2>
-          <p className="text-4xl font-bold text-blue-600 mt-2">{pages.length || 0}</p>
+          <p className="text-4xl font-bold text-blue-600 mt-2">{pageCount}</p>
         </div>
         <div className="bg-white shadow rounded-lg p-6">
           <h2 className="text-xl font-semibold text-gray-700">Blog Posts</h2>
-          <p className="text-4xl font-bold text-green-600 mt-2">{blogPosts.length || 0}</p>
+          <p className="text-4xl font-bold text-green-600 mt-2">{blogCount}</p>
         </div>
         {}
       </div>
@@ -23,9 +29,9 @@ const CMSDashboard = () => {
           <div className="bg-white shadow rounded-lg p-6">
               <h3 className="text-lg font-bold mb-4">Quick Actions</h3>
               <ul className="space-y-2 text-blue-600">
-                  <li><a href="/admin/cms/pages/new">Create New Page</a></li>
-                  <li><a href="/admin/cms/blog/new">Write Blog Post</a></li>
-                  <li><a href="/admin/cms/announcements/new">Post Announcement</a></li>
+                  <li><Link to="/admin/cms/pages/new" className="hover:underline">Create New Page</Link></li>
+                  <li><Link to="/admin/cms/blog/new" className="hover:underline">Write Blog Post</Link></li>
+                  <li><Link to="/admin/cms/announcements/new" className="hover:underline">Post Announcement</Link></li>
               </ul>
           </div>
       </div>

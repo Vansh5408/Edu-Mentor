@@ -14,7 +14,7 @@ class ParentRepository {
   }
 
   async updateById(id, updateData) {
-    return await Parent.findByIdAndUpdate(id, updateData, { new: true });
+    return await Parent.findByIdAndUpdate(id, updateData, { returnDocument: 'after' });
   }
 }
 

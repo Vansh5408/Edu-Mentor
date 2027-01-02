@@ -2,38 +2,82 @@ import React, { useEffect, useState } from 'react';
 import { useCareer } from '../../../../context/CareerContext';
 
 const ResumeBuilder = () => {
-    const { resume, fetchResume, updateResume } = useCareer();
+    const { resume, fetchResume, updateResume, error } = useCareer();
+    const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
-    const [formData, setFormData] = useState(null);
+    const [feedback, setFeedback] = useState({ type: '', text: '' });
+    const [formData, setFormData] = useState({
+        personalInfo: { fullName: '', email: '', linkedin: '' },
+        summary: '',
+    });
 
     useEffect(() => {
-        fetchResume();
+        let active = true;
+        const load = async () => {
+            setLoading(true);
+            try {
+                await fetchResume();
+            } finally {
+                if (active) setLoading(false);
+            }
+        };
+        load();
+        return () => { active = false; };
     }, [fetchResume]);
 
     useEffect(() => {
-        if (resume) setFormData(resume);
+        if (resume) {
+            setFormData({
+                ...resume,
+                personalInfo: {
+                    fullName: '',
+                    email: '',
+                    linkedin: '',
+                    ...(resume.personalInfo || {}),
+                },
+                summary: resume.summary || '',
+            });
+        }
     }, [resume]);
 
     const handleSave = async (e) => {
         e.preventDefault();
         setSaving(true);
+        setFeedback({ type: '', text: '' });
         try {
             await updateResume(formData);
-            alert('Resume saved successfully!');
+            setFeedback({ type: 'success', text: 'Resume saved successfully.' });
         } catch (err) {
-            console.error(err);
+            setFeedback({
+                type: 'error',
+                text: err?.response?.data?.message || err?.message || 'Failed to save resume.',
+            });
         } finally {
             setSaving(false);
         }
     };
 
-    if (!formData) return <div className="p-6">Loading Resume Data...</div>;
+    if (loading) return <div className="p-6">Loading Resume Data...</div>;
 
     return (
         <div className="p-6 max-w-5xl mx-auto grid md:grid-cols-2 gap-8">
             {}
             <div className="bg-white p-6 shadow rounded-lg h-[80vh] overflow-y-auto">
                 <h1 className="text-2xl font-bold mb-6 border-b pb-2">Resume Editor</h1>
+                {error && !feedback.text && (
+                    <div className="mb-4 px-3 py-2 rounded bg-amber-50 border border-amber-200 text-amber-800 text-sm">
+                        Unable to load saved resume: {error}. You can still edit and save a new draft.
+                    </div>
+                )}
+                {feedback.text && (
+                    <div className={`mb-4 px-3 py-2 rounded border text-sm ${
+                        feedback.type === 'success'
+                            ? 'bg-green-50 border-green-200 text-green-700'
+                            : 'bg-red-50 border-red-200 text-red-700'
+                    }`}>
+                        {feedback.text}
+                    </div>
+                )}
                 <form id="resumeForm" onSubmit={handleSave} className="space-y-6">
                     
                     <section>

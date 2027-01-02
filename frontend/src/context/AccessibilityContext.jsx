@@ -13,10 +13,18 @@ export const AccessibilityProvider = ({ children }) => {
   useEffect(() => {
     const saved = localStorage.getItem('accessibilityPrefs');
     if (saved) {
-      const prefs = JSON.parse(saved);
-      setHighContrast(prefs.highContrast || false);
-      setFontSize(prefs.fontSize || 'medium');
-      setReducedMotion(prefs.reducedMotion || false);
+      try {
+        const prefs = JSON.parse(saved);
+        if (prefs && typeof prefs === 'object') {
+          setHighContrast(Boolean(prefs.highContrast));
+          if (['small', 'medium', 'large', 'xlarge'].includes(prefs.fontSize)) {
+            setFontSize(prefs.fontSize);
+          }
+          setReducedMotion(Boolean(prefs.reducedMotion));
+        }
+      } catch {
+        localStorage.removeItem('accessibilityPrefs');
+      }
     }
   }, []);
 

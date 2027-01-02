@@ -27,10 +27,10 @@ const CourseResultCard = ({ result }) => {
               <h3 className="text-lg font-bold text-gray-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors line-clamp-1">
                 {result.title}
               </h3>
-              {result.rating > 0 && (
+              {Number(result?.rating) > 0 && (
                 <div className="flex items-center gap-1 bg-yellow-50 dark:bg-yellow-900/20 text-yellow-600 dark:text-yellow-500 px-2 py-0.5 rounded text-sm font-semibold">
                   <FiStar className="fill-current" />
-                  <span>{result.rating.toFixed(1)}</span>
+                  <span>{Number(result.rating).toFixed(1)}</span>
                 </div>
               )}
             </div>

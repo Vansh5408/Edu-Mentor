@@ -39,7 +39,7 @@ const getLessonDetails = async (lessonId) => {
 };
 
 const updateLesson = async (teacherId, lessonId, updateData) => {
-  const lesson = await Lesson.findByIdAndUpdate(lessonId, updateData, { new: true });
+  const lesson = await Lesson.findByIdAndUpdate(lessonId, updateData, { returnDocument: 'after', runValidators: true });
   if (!lesson) throw new AppError('Lesson not found', 404);
   return lesson;
 };

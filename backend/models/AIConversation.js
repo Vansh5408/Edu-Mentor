@@ -29,4 +29,4 @@ const aiConversationSchema = new mongoose.Schema({
 
 aiConversationSchema.index({ userId: 1, updatedAt: -1 });
 
-module.exports = mongoose.models.AIConversation || mongoose.model('AIConversation', aiConversationSchema);
+module.exports = mongoose.models.CopilotConversation || mongoose.model('CopilotConversation', aiConversationSchema);

@@ -10,27 +10,36 @@ const escapeHtml = (value = '') =>
     .replace(/'/g, '&#39;');
 
 class EmailService {
-  constructor() {
-    this.apiKey = (process.env.BREVO_API_KEY || process.env.SMTP_PASS || '').trim();
-    this.apiUrl = 'https://api.brevo.com/v3/smtp/email';
-    this.fromEmail = process.env.EMAIL_FROM || process.env.SMTP_FROM || 'noreply@edumentor.com';
-    this.fromName = 'EduMentor';
-    
+  getConfig() {
+    const apiKey = (process.env.BREVO_API_KEY || process.env.SMTP_PASS || '').trim();
+    const rawFrom = (process.env.EMAIL_FROM || process.env.SMTP_FROM || 'noreply@edumentor.com').trim();
+    let fromEmail = rawFrom;
+    let fromName = 'EduMentor';
+
     // Parse EMAIL_FROM/SMTP_FROM if it looks like "Name <email@domain.com>"
-    if (this.fromEmail.includes('<') && this.fromEmail.includes('>')) {
-      const match = this.fromEmail.match(/(.*)<(.*)>/);
+    if (rawFrom.includes('<') && rawFrom.includes('>')) {
+      const match = rawFrom.match(/(.*)<(.*)>/);
       if (match) {
-        this.fromName = match[1].replace(/"/g, '').trim() || this.fromName;
-        this.fromEmail = match[2].trim();
+        fromName = match[1].replace(/"/g, '').trim() || fromName;
+        fromEmail = match[2].trim();
       }
     }
+
+    const baseUrl = (process.env.FRONTEND_URL || 'http://localhost:5173').trim().replace(/\/+$/, '');
+    return { apiKey, apiUrl: 'https://api.brevo.com/v3/smtp/email', fromEmail, fromName, baseUrl };
+  }
+
+  isConfigured() {
+    const { apiKey } = this.getConfig();
+    return Boolean(apiKey && apiKey !== 'mock' && apiKey !== 'your_brevo_api_key');
   }
 
   /**
-   * Helper function with retry logic to send emails via Brevo API
+   * Helper function with bounded retry logic to send emails via Brevo API
    */
-  async sendEmailWithRetry(mailData, retries = 3) {
-    const isPlaceholder = !this.apiKey || this.apiKey === 'mock' || this.apiKey === 'your_brevo_api_key';
+  async sendEmailWithRetry(mailData, retries = 2, timeoutMs = 6000) {
+    const { apiKey, apiUrl } = this.getConfig();
+    const isPlaceholder = !apiKey || apiKey === 'mock' || apiKey === 'your_brevo_api_key';
     if (isPlaceholder) {
       logger.warn(`Email not sent (API key not configured). To: ${mailData.to[0].email}, Subject: ${mailData.subject}`);
       return false;
@@ -38,11 +47,11 @@ class EmailService {
 
     for (let attempt = 1; attempt <= retries; attempt++) {
       try {
-        const response = await axios.post(this.apiUrl, mailData, {
-          timeout: 10000,
+        const response = await axios.post(apiUrl, mailData, {
+          timeout: timeoutMs,
           headers: {
             'accept': 'application/json',
-            'api-key': this.apiKey,
+            'api-key': apiKey,
             'content-type': 'application/json'
           }
         });
@@ -53,45 +62,44 @@ class EmailService {
         if (attempt === retries) {
           throw new Error(`Failed to send email after ${retries} attempts.`);
         }
-        // Wait before retrying (exponential backoff)
-        await new Promise(resolve => setTimeout(resolve, attempt * 1000));
+        await new Promise((resolve) => setTimeout(resolve, attempt * 500));
       }
     }
+    return false;
   }
 
-  async sendEmail({ to, subject, html, attachments = [] }) {
+  async sendEmail({ to, subject, html, attachments = [], retries = 2, timeoutMs = 6000 }) {
+    const { fromEmail, fromName } = this.getConfig();
     // Format attachments for Brevo API if any exist
-    const formattedAttachments = attachments.map(att => {
-       if (att.content && att.filename) {
-          return {
-             content: Buffer.isBuffer(att.content) ? att.content.toString('base64') : Buffer.from(att.content).toString('base64'),
-             name: att.filename
-          };
-       }
-       return att;
+    const formattedAttachments = attachments.map((att) => {
+      if (att.content && att.filename) {
+        return {
+          content: Buffer.isBuffer(att.content) ? att.content.toString('base64') : Buffer.from(att.content).toString('base64'),
+          name: att.filename
+        };
+      }
+      return att;
     });
 
     const mailData = {
       sender: {
-        name: this.fromName,
-        email: this.fromEmail
+        name: fromName,
+        email: fromEmail
       },
-      to: [
-        { email: to }
-      ],
-      subject: subject,
-      htmlContent: html,
+      to: [{ email: to }],
+      subject,
+      htmlContent: html
     };
-    
+
     if (formattedAttachments.length > 0) {
-       mailData.attachment = formattedAttachments;
+      mailData.attachment = formattedAttachments;
     }
 
-    return this.sendEmailWithRetry(mailData);
+    return this.sendEmailWithRetry(mailData, retries, timeoutMs);
   }
 
-  async sendVerificationEmail(to, token, role) {
-    const baseUrl = process.env.FRONTEND_URL || 'http://localhost:5175';
+  async sendVerificationEmail(to, token, role, options = {}) {
+    const { baseUrl } = this.getConfig();
     const link = `${baseUrl}/verify-email?token=${encodeURIComponent(token || '')}&role=${encodeURIComponent(role || '')}`;
     const html = `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
@@ -103,11 +111,17 @@ class EmailService {
         <p>If you did not request this, please ignore this email.</p>
         <p>Best regards,<br>The EduMentor Team</p>
       </div>`;
-    await this.sendEmail({ to, subject: 'Verify your EduMentor Account', html });
+    return this.sendEmail({
+      to,
+      subject: 'Verify your EduMentor Account',
+      html,
+      retries: options.retries ?? 1,
+      timeoutMs: options.timeoutMs ?? 6000
+    });
   }
 
-  async sendPasswordResetEmail(to, token, role) {
-    const baseUrl = process.env.FRONTEND_URL || 'http://localhost:5175';
+  async sendPasswordResetEmail(to, token, role, options = {}) {
+    const { baseUrl } = this.getConfig();
     const link = `${baseUrl}/reset-password?token=${encodeURIComponent(token || '')}&role=${encodeURIComponent(role || '')}`;
     const html = `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
@@ -120,7 +134,13 @@ class EmailService {
         <p>If you did not request a password reset, you can safely ignore this email.</p>
         <p>Best regards,<br>The EduMentor Team</p>
       </div>`;
-    await this.sendEmail({ to, subject: 'Reset your EduMentor Password', html });
+    return this.sendEmail({
+      to,
+      subject: 'Reset your EduMentor Password',
+      html,
+      retries: options.retries ?? 1,
+      timeoutMs: options.timeoutMs ?? 6000
+    });
   }
 
   async sendOtpEmail(to, otp) {
@@ -134,7 +154,7 @@ class EmailService {
         <p>This code will expire in 10 minutes. Do not share it with anyone.</p>
         <p>Best regards,<br>The EduMentor Team</p>
       </div>`;
-    await this.sendEmail({ to, subject: 'EduMentor - Your OTP Code', html });
+    return this.sendEmail({ to, subject: 'EduMentor - Your OTP Code', html });
   }
 
   async sendWelcomeEmail(to, name) {
@@ -146,7 +166,7 @@ class EmailService {
         <p>Get started by exploring our platform and discovering the courses tailored for you.</p>
         <p>Best regards,<br>The EduMentor Team</p>
       </div>`;
-    await this.sendEmail({ to, subject: 'Welcome to EduMentor!', html });
+    return this.sendEmail({ to, subject: 'Welcome to EduMentor!', html, retries: 1, timeoutMs: 6000 });
   }
 }
 

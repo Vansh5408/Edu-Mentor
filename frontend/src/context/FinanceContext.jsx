@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useCallback } from 'react';
 import api from "../services/apiClient";
+import { extractApiError } from "../utils/roleUtils";
 
 const FinanceContext = createContext(null);
 
@@ -13,7 +14,7 @@ export const FinanceProvider = ({ children }) => {
   const [dashboardMetrics, setDashboardMetrics] = useState(null);
   const [invoices, setInvoices] = useState([]);
   const [expenses, setExpenses] = useState([]);
-  
+
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
@@ -21,23 +22,23 @@ export const FinanceProvider = ({ children }) => {
     setLoading(true);
     try {
       const res = await api.get('/finance/dashboard');
-      setDashboardMetrics(res.data.data);
-    } catch (err) { setError(err.message); }
+      setDashboardMetrics(res?.data?.data ?? null);
+    } catch (err) { setError(extractApiError(err, 'Failed to fetch finance dashboard')); }
     finally { setLoading(false); }
   }, []);
 
   const fetchInvoices = useCallback(async () => {
     try {
       const res = await api.get('/finance/invoices');
-      setInvoices(res.data.data);
-    } catch (err) { setError(err.message); }
+      setInvoices(Array.isArray(res?.data?.data) ? res.data.data : []);
+    } catch (err) { setError(extractApiError(err, 'Failed to fetch invoices')); }
   }, []);
 
   const fetchExpenses = useCallback(async () => {
     try {
       const res = await api.get('/finance/expenses');
-      setExpenses(res.data.data);
-    } catch (err) { setError(err.message); }
+      setExpenses(Array.isArray(res?.data?.data) ? res.data.data : []);
+    } catch (err) { setError(extractApiError(err, 'Failed to fetch expenses')); }
   }, []);
 
   const createInvoice = async (invoiceData) => {
@@ -45,7 +46,7 @@ export const FinanceProvider = ({ children }) => {
     try {
       await api.post('/finance/invoices', invoiceData);
       await fetchInvoices();
-    } catch (err) { setError(err.message); throw err; }
+    } catch (err) { setError(extractApiError(err, 'Failed to create invoice')); throw err; }
     finally { setLoading(false); }
   };
 
@@ -54,7 +55,7 @@ export const FinanceProvider = ({ children }) => {
     try {
       await api.post('/finance/expenses', expenseData);
       await fetchExpenses();
-    } catch (err) { setError(err.message); throw err; }
+    } catch (err) { setError(extractApiError(err, 'Failed to create expense')); throw err; }
     finally { setLoading(false); }
   };
 
@@ -62,9 +63,9 @@ export const FinanceProvider = ({ children }) => {
     setLoading(true);
     try {
       await api.post('/finance/payments', paymentData);
-      await fetchInvoices(); 
-      await fetchDashboardMetrics(); 
-    } catch (err) { setError(err.message); throw err; }
+      await fetchInvoices();
+      await fetchDashboardMetrics();
+    } catch (err) { setError(extractApiError(err, 'Failed to record payment')); throw err; }
     finally { setLoading(false); }
   };
 

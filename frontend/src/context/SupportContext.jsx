@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useCallback } from 'react';
 import api from "../services/apiClient";
+import { extractApiError } from "../utils/roleUtils";
 
 const SupportContext = createContext(null);
 
@@ -11,10 +12,10 @@ export const useSupport = () => {
 
 export const SupportProvider = ({ children }) => {
   const [tickets, setTickets] = useState([]);
-  const [activeTicketData, setActiveTicketData] = useState(null); 
+  const [activeTicketData, setActiveTicketData] = useState(null);
   const [knowledgeBase, setKnowledgeBase] = useState([]);
   const [healthScore, setHealthScore] = useState(null);
-  
+
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
@@ -22,8 +23,8 @@ export const SupportProvider = ({ children }) => {
     setLoading(true);
     try {
       const res = await api.get('/support/tickets');
-      setTickets(res.data.data);
-    } catch (err) { setError(err.message); }
+      setTickets(Array.isArray(res?.data?.data) ? res.data.data : []);
+    } catch (err) { setError(extractApiError(err, 'Failed to fetch tickets')); }
     finally { setLoading(false); }
   }, []);
 
@@ -32,7 +33,7 @@ export const SupportProvider = ({ children }) => {
     try {
       await api.post('/support/tickets', ticketData);
       await fetchTickets();
-    } catch (err) { setError(err.message); throw err; }
+    } catch (err) { setError(extractApiError(err, 'Failed to create ticket')); throw err; }
     finally { setLoading(false); }
   };
 
@@ -41,7 +42,7 @@ export const SupportProvider = ({ children }) => {
     try {
       const res = await api.get(`/support/tickets/${id}`);
       setActiveTicketData(res?.data?.data ?? null);
-    } catch (err) { setError(err.message); throw err; }
+    } catch (err) { setError(extractApiError(err, 'Failed to load ticket details')); throw err; }
     finally { setLoading(false); }
   }, []);
 
@@ -49,35 +50,35 @@ export const SupportProvider = ({ children }) => {
     setLoading(true);
     try {
       await api.post('/support/messages', { ticketId, message, isInternalNote });
-      await getTicketDetails(ticketId); 
-    } catch (err) { setError(err.message); throw err; }
+      await getTicketDetails(ticketId);
+    } catch (err) { setError(extractApiError(err, 'Failed to send reply')); throw err; }
     finally { setLoading(false); }
   };
-  
+
   const updateStatus = async (ticketId, status) => {
     setLoading(true);
     try {
       await api.put(`/support/status/${ticketId}`, { status });
       await fetchTickets();
-      if (activeTicketData && activeTicketData.ticket._id === ticketId) {
-          await getTicketDetails(ticketId);
+      if (activeTicketData?.ticket?._id === ticketId) {
+        await getTicketDetails(ticketId);
       }
-    } catch (err) { setError(err.message); throw err; }
+    } catch (err) { setError(extractApiError(err, 'Failed to update ticket status')); throw err; }
     finally { setLoading(false); }
   };
 
   const fetchHealthScore = useCallback(async () => {
     try {
       const res = await api.get('/support/health');
-      setHealthScore(res.data.data);
-    } catch (err) { setError(err.message); }
+      setHealthScore(res?.data?.data ?? null);
+    } catch (err) { setError(extractApiError(err, 'Failed to fetch health score')); }
   }, []);
-  
+
   const fetchKnowledgeBase = useCallback(async () => {
     try {
       const res = await api.get('/support/knowledge');
-      setKnowledgeBase(res.data.data);
-    } catch (err) { setError(err.message); }
+      setKnowledgeBase(Array.isArray(res?.data?.data) ? res.data.data : []);
+    } catch (err) { setError(extractApiError(err, 'Failed to fetch knowledge base')); }
   }, []);
 
   const value = {

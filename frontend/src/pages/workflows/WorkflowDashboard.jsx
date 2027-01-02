@@ -3,12 +3,14 @@ import { useWorkflow } from '../../context/WorkflowContext';
 import { Link } from 'react-router-dom';
 
 const WorkflowDashboard = () => {
-  const { workflows, analytics, loading, fetchWorkflows, fetchAnalytics } = useWorkflow();
+  const { workflows, analytics, loading, error, fetchWorkflows, fetchAnalytics } = useWorkflow();
+  const safeWorkflows = Array.isArray(workflows) ? workflows : [];
+  const successRateNum = Number(analytics?.successRate);
 
   useEffect(() => {
     fetchWorkflows();
     fetchAnalytics();
-  }, []);
+  }, [fetchWorkflows, fetchAnalytics]);
 
   if (loading) return <div className="p-8 text-center text-gray-500">Loading Dashboard...</div>;
 
@@ -24,22 +26,30 @@ const WorkflowDashboard = () => {
         </Link>
       </div>
 
+      {error && (
+        <div className="bg-red-50 border border-red-200 text-red-700 rounded-xl px-4 py-3 text-sm">
+          {error}
+        </div>
+      )}
+
       <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
         <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
           <div className="text-sm text-gray-500 font-medium mb-1">Total Executions</div>
-          <div className="text-3xl font-bold text-gray-900">{analytics?.totalExecutions || 0}</div>
+          <div className="text-3xl font-bold text-gray-900">{analytics?.totalExecutions ?? 0}</div>
         </div>
         <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
           <div className="text-sm text-gray-500 font-medium mb-1">Success Rate</div>
-          <div className="text-3xl font-bold text-green-600">{analytics?.successRate?.toFixed(1) || 0}%</div>
+          <div className="text-3xl font-bold text-green-600">
+            {Number.isFinite(successRateNum) ? `${successRateNum.toFixed(1)}%` : '—'}
+          </div>
         </div>
         <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
           <div className="text-sm text-gray-500 font-medium mb-1">Failed Executions</div>
-          <div className="text-3xl font-bold text-red-600">{analytics?.failedExecutions || 0}</div>
+          <div className="text-3xl font-bold text-red-600">{analytics?.failedExecutions ?? 0}</div>
         </div>
         <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
           <div className="text-sm text-gray-500 font-medium mb-1">Active Workflows</div>
-          <div className="text-3xl font-bold text-indigo-600">{workflows.filter(w => w.isActive).length}</div>
+          <div className="text-3xl font-bold text-indigo-600">{safeWorkflows.filter((w) => w?.isActive).length}</div>
         </div>
       </div>
 
@@ -48,8 +58,8 @@ const WorkflowDashboard = () => {
           <h2 className="font-semibold text-lg">Your Workflows</h2>
         </div>
         <div className="divide-y divide-gray-100">
-          {workflows.map(wf => (
-            <div key={wf._id} className="p-6 flex justify-between items-center hover:bg-gray-50 transition">
+          {safeWorkflows.map((wf, idx) => (
+            <div key={wf._id || idx} className="p-6 flex justify-between items-center hover:bg-gray-50 transition">
               <div>
                 <div className="font-medium text-gray-900">{wf.name}</div>
                 <div className="text-sm text-gray-500 mt-1">Trigger: <span className="bg-gray-100 px-2 py-0.5 rounded text-xs">{wf.triggerEvent}</span></div>
@@ -59,7 +69,7 @@ const WorkflowDashboard = () => {
               </div>
             </div>
           ))}
-          {workflows.length === 0 && (
+          {safeWorkflows.length === 0 && (
             <div className="p-8 text-center text-gray-500">No workflows found. Create one to get started.</div>
           )}
         </div>

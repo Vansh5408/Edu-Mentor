@@ -1,16 +1,22 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { FiBell, FiSmartphone, FiCheck, FiX } from 'react-icons/fi';
-import api from "../../services/apiClient"; 
-import { useOffline } from '../../context/OfflineContext';
+import api from "../../services/apiClient";
+
+const getInitialPushPermission = () => {
+  if (typeof window === 'undefined' || typeof Notification === 'undefined' || !('serviceWorker' in navigator)) {
+    return 'unsupported';
+  }
+  return Notification.permission;
+};
 
 const PWAStatusCard = () => {
-  const [pushStatus, setPushStatus] = useState(Notification.permission);
+  const [pushStatus, setPushStatus] = useState(getInitialPushPermission);
   const [isLoading, setIsLoading] = useState(false);
-  const { storage } = useOffline();
+  const [feedback, setFeedback] = useState({ type: '', text: '' });
 
   const urlBase64ToUint8Array = (base64String) => {
     const padding = '='.repeat((4 - base64String.length % 4) % 4);
-    const base64 = (base64String + padding).replace(/\-/g, '+').replace(/_/g, '/');
+    const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
     const rawData = window.atob(base64);
     const outputArray = new Uint8Array(rawData.length);
     for (let i = 0; i < rawData.length; ++i) {
@@ -20,34 +26,43 @@ const PWAStatusCard = () => {
   };
 
   const handleSubscribePush = async () => {
+    if (typeof Notification === 'undefined' || !('serviceWorker' in navigator)) {
+      setPushStatus('unsupported');
+      setFeedback({ type: 'error', text: 'Push notifications are not supported on this browser.' });
+      return;
+    }
     setIsLoading(true);
+    setFeedback({ type: '', text: '' });
     try {
       const permission = await Notification.requestPermission();
       setPushStatus(permission);
 
       if (permission === 'granted') {
         const registration = await navigator.serviceWorker.ready;
-        
-        
         const { data } = await api.get('/pwa/vapid-public-key');
-        const applicationServerKey = urlBase64ToUint8Array(data.data.publicKey);
+        const publicKey = data?.data?.publicKey || data?.publicKey;
+        if (!publicKey) {
+          throw new Error('Push notifications are not configured on the server.');
+        }
+        const applicationServerKey = urlBase64ToUint8Array(publicKey);
 
         const subscription = await registration.pushManager.subscribe({
           userVisibleOnly: true,
           applicationServerKey
         });
 
-        
         await api.post('/pwa/subscribe', {
           deviceId: localStorage.getItem('edumentor_device_id') || 'unknown',
           subscription: subscription.toJSON()
         });
-        
-        alert('Successfully subscribed to notifications!');
+
+        setFeedback({ type: 'success', text: 'Successfully subscribed to notifications.' });
       }
     } catch (error) {
-      console.error('Push subscription failed:', error);
-      alert('Failed to subscribe to push notifications.');
+      setFeedback({
+        type: 'error',
+        text: error?.response?.data?.message || error?.message || 'Failed to subscribe to push notifications.',
+      });
     } finally {
       setIsLoading(false);
     }
@@ -65,7 +80,7 @@ const PWAStatusCard = () => {
         </div>
       </div>
 
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-4">
         <div>
           <h4 className="font-medium text-gray-900 flex items-center gap-2">
             <FiBell /> Push Notifications
@@ -81,6 +96,10 @@ const PWAStatusCard = () => {
           <span className="flex items-center gap-1.5 text-sm font-medium text-red-600 bg-red-50 px-3 py-1.5 rounded-lg border border-red-200">
             <FiX /> Blocked
           </span>
+        ) : pushStatus === 'unsupported' ? (
+          <span className="text-xs font-medium text-gray-500 bg-gray-100 px-3 py-1.5 rounded-lg">
+            Unsupported
+          </span>
         ) : (
           <button 
             onClick={handleSubscribePush}
@@ -91,6 +110,12 @@ const PWAStatusCard = () => {
           </button>
         )}
       </div>
+
+      {feedback.text && (
+        <p role="alert" className={`text-sm ${feedback.type === 'success' ? 'text-green-600' : 'text-red-600'}`}>
+          {feedback.text}
+        </p>
+      )}
       
       <div className="pt-4 border-t border-gray-100">
          <p className="text-xs text-gray-400 text-center">

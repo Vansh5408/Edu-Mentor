@@ -10,7 +10,5 @@ export const assignmentApi = {
   
   getStudentAssignments: () => apiClient.get('/student/assignments'),
   getStudentSubmissions: () => apiClient.get('/student/assignments/submissions'),
-  submitAssignment: (id, formData) => apiClient.post(`/student/assignments/${id}/submit`, formData, {
-    headers: { 'Content-Type': 'multipart/form-data' }
-  })
+  submitAssignment: (id, formData) => apiClient.post(`/student/assignments/${id}/submit`, formData)
 };

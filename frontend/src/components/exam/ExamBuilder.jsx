@@ -28,7 +28,7 @@ const ExamBuilder = ({ onCancel }) => {
       });
       onCancel?.();
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to publish exam.');
+      setError(err?.response?.data?.message || err?.message || 'Failed to publish exam.');
     } finally {
       setSaving(false);
     }

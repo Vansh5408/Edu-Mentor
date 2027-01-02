@@ -12,7 +12,8 @@ const NotificationBell = () => {
   const role = (user?.role || '').toLowerCase();
   let basePath = '/student';
   if (role === 'teacher') basePath = '/teacher/dashboard';
-  if (role === 'admin') basePath = '/admin';
+  else if (role === 'admin') basePath = '/admin';
+  else if (role === 'parent') basePath = '/parent';
 
   return (
     <Link

@@ -39,15 +39,15 @@ const SystemHealthDashboard = () => {
           <p className="text-gray-500 mt-2">Live monitoring of critical infrastructure components and auto-failover status.</p>
         </div>
         
-        <div className={`px-4 py-2 rounded-xl border flex items-center space-x-2 ${getStatusColor(health.overallStatus)}`}>
-          {health.overallStatus === 'Healthy' ? <ShieldCheck className="w-5 h-5" /> : <AlertCircle className="w-5 h-5" />}
-          <span className="font-bold">System Status: {health.overallStatus}</span>
+        <div className={`px-4 py-2 rounded-xl border flex items-center space-x-2 ${getStatusColor(health?.overallStatus)}`}>
+          {health?.overallStatus === 'Healthy' ? <ShieldCheck className="w-5 h-5" /> : <AlertCircle className="w-5 h-5" />}
+          <span className="font-bold">System Status: {health?.overallStatus || 'Unknown'}</span>
         </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {componentsList.map(comp => {
-          const cData = health.components[comp.key] || { status: 'Unknown', latencyMs: 0 };
+          const cData = health?.components?.[comp.key] || { status: 'Unknown', latencyMs: 0 };
           return (
             <div key={comp.key} className="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 p-6 flex flex-col">
               <div className="flex justify-between items-start mb-4">

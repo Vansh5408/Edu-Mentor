@@ -6,6 +6,7 @@ const QuestionEditor = () => {
   const { createNewPost } = useCommunity();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
   const [formData, setFormData] = useState({
     title: '',
     content: '',
@@ -17,21 +18,27 @@ const QuestionEditor = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setLoading(true);
-    
-    // Process tags
+    setError('');
+
     const tagsArray = formData.tags
       .split(',')
       .map(tag => tag.trim().toLowerCase())
       .filter(tag => tag.length > 0);
 
-    const success = await createNewPost({
-      ...formData,
-      tags: tagsArray
-    });
-
-    setLoading(false);
-    if (success) {
-      navigate('/community');
+    try {
+      const success = await createNewPost({
+        ...formData,
+        tags: tagsArray
+      });
+      if (success) {
+        navigate('/community');
+      } else {
+        setError('Could not post your question. Please try again.');
+      }
+    } catch (err) {
+      setError(err?.response?.data?.message || err?.message || 'Could not post your question.');
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -104,6 +111,12 @@ const QuestionEditor = () => {
             className="w-full bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg p-3 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500"
           />
         </div>
+
+        {error && (
+          <div role="alert" className="rounded-lg bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">
+            {error}
+          </div>
+        )}
 
         <div className="pt-4 flex justify-end">
           <button

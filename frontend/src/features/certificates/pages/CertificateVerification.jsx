@@ -3,6 +3,20 @@ import { useParams, Link } from 'react-router-dom';
 import { certificateApi } from '../services/certificateApi';
 import { FiCheckCircle, FiXCircle, FiShield, FiDownload } from 'react-icons/fi';
 
+const getSafeUrl = (url) => {
+  if (typeof url !== 'string') return null;
+  const trimmed = url.trim();
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return trimmed;
+  return null;
+};
+
+const formatDate = (value) => {
+  if (!value) return '—';
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleDateString();
+};
+
 const CertificateVerification = () => {
   const { token } = useParams();
   const [inputToken, setInputToken] = useState(token || '');
@@ -17,9 +31,13 @@ const CertificateVerification = () => {
     setResult(null);
     try {
       const res = await certificateApi.verifyCertificate(verifyToken);
-      setResult(res.data.data);
+      const data = res?.data?.data;
+      if (!data || typeof data !== 'object') {
+        throw new Error('Certificate verification data was unavailable.');
+      }
+      setResult(data);
     } catch (err) {
-      setError(err.response?.data?.message || 'Invalid or tampered certificate token.');
+      setError(err.response?.data?.message || err.message || 'Invalid or tampered certificate token.');
     } finally {
       setLoading(false);
     }
@@ -105,14 +123,14 @@ const CertificateVerification = () => {
               </div>
               <div>
                 <p className="text-sm font-bold text-gray-500 uppercase tracking-wider mb-1">Issue Date</p>
-                <p className="text-lg font-bold text-slate-900">{new Date(result.issueDate).toLocaleDateString()}</p>
+                <p className="text-lg font-bold text-slate-900">{formatDate(result.issueDate)}</p>
               </div>
             </div>
 
-            {result.status === 'Valid' && result.pdfUrl && (
+            {result.status === 'Valid' && getSafeUrl(result.pdfUrl) && (
               <div className="flex justify-center mt-8">
                 <a 
-                  href={result.pdfUrl} 
+                  href={getSafeUrl(result.pdfUrl)} 
                   target="_blank" 
                   rel="noreferrer"
                   className="flex items-center gap-2 bg-blue-50 text-blue-700 px-6 py-3 rounded-xl font-bold hover:bg-blue-100 transition-colors"

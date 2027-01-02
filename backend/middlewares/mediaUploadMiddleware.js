@@ -2,27 +2,32 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const multer = require('multer');
-const { CloudinaryStorage } = require('multer-storage-cloudinary');
 const { cloudinary, isCloudinaryConfigured } = require('../config/cloudinaryConfig');
+const { createCloudinaryStorage } = require('../utils/cloudinaryStorage');
 const AppError = require('../utils/AppError');
 
-const ALLOWED_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.mp4', '.webm', '.mov', '.pdf']);
+const ALLOWED_IMAGE_MIMES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif']);
+const ALLOWED_VIDEO_MIMES = new Set(['video/mp4', 'video/webm', 'video/quicktime', 'video/x-matroska']);
+const ALLOWED_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.mp4', '.webm', '.mov', '.mkv', '.pdf']);
+const isProd = process.env.NODE_ENV === 'production';
 
 let storage;
-if (isCloudinaryConfigured) {
-  storage = new CloudinaryStorage({
+if (isCloudinaryConfigured || isProd) {
+  storage = createCloudinaryStorage({
     cloudinary,
-    params: async (req, file) => {
+    isCloudinaryConfigured,
+    getParams: (req, file) => {
+      const mime = String(file.mimetype || '').toLowerCase();
       let folder = 'edumentor/misc';
       let resource_type = 'auto';
 
-      if (file.mimetype.startsWith('video/')) {
+      if (mime.startsWith('video/')) {
         folder = 'edumentor/videos';
         resource_type = 'video';
-      } else if (file.mimetype === 'application/pdf') {
+      } else if (mime === 'application/pdf') {
         folder = 'edumentor/notes';
         resource_type = 'raw';
-      } else if (file.mimetype.startsWith('image/')) {
+      } else if (mime.startsWith('image/')) {
         folder = 'edumentor/thumbnails';
         resource_type = 'image';
       }
@@ -33,10 +38,11 @@ if (isCloudinaryConfigured) {
 } else {
   storage = multer.diskStorage({
     destination: (req, file, cb) => {
+      const mime = String(file.mimetype || '').toLowerCase();
       let subDir = 'misc';
-      if (file.mimetype.startsWith('video/')) subDir = 'videos';
-      else if (file.mimetype === 'application/pdf') subDir = 'notes';
-      else if (file.mimetype.startsWith('image/')) subDir = 'thumbnails';
+      if (mime.startsWith('video/')) subDir = 'videos';
+      else if (mime === 'application/pdf') subDir = 'notes';
+      else if (mime.startsWith('image/')) subDir = 'thumbnails';
 
       const uploadDir = path.join(__dirname, '..', 'uploads', subDir);
       fs.mkdirSync(uploadDir, { recursive: true });
@@ -51,16 +57,21 @@ if (isCloudinaryConfigured) {
 }
 
 const fileFilter = (req, file, cb) => {
-  if (
-    file.mimetype &&
-    (file.mimetype.startsWith('image/') ||
-      file.mimetype.startsWith('video/') ||
-      file.mimetype === 'application/pdf')
-  ) {
-    cb(null, true);
-  } else {
-    cb(new AppError('Invalid file type! Only images, videos, and PDFs are allowed.', 400), false);
+  const mime = String(file.mimetype || '').toLowerCase();
+  const ext = path.extname(file.originalname || '').toLowerCase();
+
+  if (mime === 'image/svg+xml' || ext === '.svg') {
+    return cb(new AppError('SVG files are not allowed for security reasons.', 400), false);
   }
+  const isAllowedMime =
+    ALLOWED_IMAGE_MIMES.has(mime) ||
+    ALLOWED_VIDEO_MIMES.has(mime) ||
+    mime === 'application/pdf';
+
+  if (isAllowedMime && (!ext || ALLOWED_EXTENSIONS.has(ext))) {
+    return cb(null, true);
+  }
+  return cb(new AppError('Invalid file type! Only JPG, PNG, WEBP, GIF, MP4, WEBM, MOV, MKV, and PDF are allowed.', 400), false);
 };
 
 const mediaUploadMiddleware = multer({

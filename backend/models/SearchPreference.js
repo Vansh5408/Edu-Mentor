@@ -8,4 +8,4 @@ const searchPreferenceSchema = new mongoose.Schema({
   safeSearchEnabled: { type: Boolean, default: true }
 }, { timestamps: true });
 
-module.exports = mongoose.models.SearchPreference || mongoose.model('SearchPreference', searchPreferenceSchema);
+module.exports = mongoose.models.IntelligentSearchPreference || mongoose.model('IntelligentSearchPreference', searchPreferenceSchema);

@@ -22,7 +22,7 @@ const SubjectCard = ({ subjectName, icon, chapterCount, courseCount, progress = 
       <h3 className="text-xl font-bold text-gray-900 mb-4">{subjectName}</h3>
       
       <div className="w-full bg-gray-100 rounded-full h-1.5 mb-6">
-        <div className="bg-blue-600 h-1.5 rounded-full" style={{ width: `${progress}%` }}></div>
+        <div className="bg-blue-600 h-1.5 rounded-full" style={{ width: `${Math.min(100, Math.max(0, Number(progress) || 0))}%` }}></div>
       </div>
       
       <div className="flex items-center justify-between text-sm text-gray-600 mt-auto pt-4 border-t border-gray-50">

@@ -5,18 +5,17 @@ const authMiddleware = require('../../middlewares/authMiddleware');
 
 
 const optionalAuth = (req, res, next) => {
-  let token;
-  if (req.headers.authorization && req.headers.authorization.startsWith('Bearer ')) {
-    token = req.headers.authorization.split(' ')[1];
+  const hasBearer = req.headers.authorization && req.headers.authorization.startsWith('Bearer ');
+  const hasCookie = req.cookies && req.cookies.accessToken;
+  if (!hasBearer && !hasCookie) {
+    return next();
   }
-  if (token) {
-    try {
-      req.user = authMiddleware.verifyAccessToken(token);
-    } catch (e) {
-      // ignore invalid optional token
+  return authMiddleware(req, res, (err) => {
+    if (err) {
+      req.user = undefined;
     }
-  }
-  next();
+    return next();
+  });
 };
 
 

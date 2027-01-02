@@ -3,6 +3,7 @@ const Quiz = require('../models/Quiz/Quiz');
 const Question = require('../models/Quiz/Question');
 const QuizAttempt = require('../models/Quiz/QuizAttempt');
 const QuizResult = require('../models/Quiz/QuizResult');
+const Course = require('../models/Course/Course');
 const responseFormatter = require('../utils/responseFormatter');
 const { BadRequestError, NotFoundError, ForbiddenError } = require('../utils/AppError');
 const { _helpers } = require('./questionController');
@@ -10,6 +11,7 @@ const { _helpers } = require('./questionController');
 const {
   getUserId,
   isTeacherOrAdmin,
+  isAdmin,
   isValidObjectId,
   normalizeBoard,
   normalizeClassLevel,
@@ -241,42 +243,80 @@ const evaluateAndBuildReview = (attempt, questions) => {
 };
 
 const finalizeAttempt = async (attempt, finalAnswers = null, statusLabel = 'Submitted') => {
+  const now = new Date();
+  const updateSet = {
+    status: statusLabel,
+    submittedAt: now,
+    remainingTime: 0
+  };
   if (finalAnswers && typeof finalAnswers === 'object') {
     const cleaned = normalizeIncomingAnswers(finalAnswers);
-    const merged = { ...serializeAnswersMap(attempt.answers), ...cleaned };
-    attempt.answers = merged;
+    for (const [qId, vals] of Object.entries(cleaned)) {
+      updateSet[`answers.${qId}`] = vals;
+    }
   }
 
-  const questions = await loadAttemptQuestionsInOrder(attempt);
-  attempt.status = statusLabel;
-  attempt.submittedAt = new Date();
-  const scoring = evaluateAndBuildReview(attempt, questions);
+  // Atomically claim the attempt so concurrent double-submits cannot race
+  const claimed = await QuizAttempt.findOneAndUpdate(
+    { _id: attempt._id, status: 'In Progress' },
+    { $set: updateSet },
+    { returnDocument: 'after' }
+  );
 
-  attempt.totalQuestions = scoring.totalQuestions;
-  attempt.correctAnswers = scoring.correctAnswers;
-  attempt.wrongAnswers = scoring.wrongAnswers;
-  attempt.skipped = scoring.skipped;
-  attempt.marks = scoring.marks;
-  attempt.maximumMarks = scoring.maximumMarks;
-  attempt.passingMarks = scoring.passingMarks;
-  attempt.percentage = scoring.percentage;
-  attempt.accuracy = scoring.accuracy;
-  attempt.timeTaken = scoring.timeTaken;
-  attempt.passed = scoring.passed;
-  attempt.topicBreakdown = scoring.topicBreakdown;
-  attempt.difficultyBreakdown = scoring.difficultyBreakdown;
-  attempt.remainingTime = 0;
+  if (!claimed) {
+    const fresh = await QuizAttempt.findById(attempt._id);
+    if (!fresh) throw new NotFoundError('Attempt not found');
+    if (fresh.status === 'Abandoned') {
+      throw new BadRequestError('Cannot finalize an abandoned attempt');
+    }
+    const freshQuestions = await loadAttemptQuestionsInOrder(fresh);
+    const freshScoring = evaluateAndBuildReview(fresh, freshQuestions);
+    const existingResult = await QuizResult.findOne({ studentRef: fresh.studentRef, attemptRef: fresh._id }).lean();
+    return {
+      attemptId: fresh._id,
+      quizRef: fresh.quizRef,
+      isDynamic: fresh.isDynamic,
+      title: fresh.title,
+      board: fresh.board,
+      classLevel: fresh.classLevel,
+      subject: fresh.subject,
+      chapter: fresh.chapter,
+      difficulty: fresh.difficulty,
+      status: fresh.status,
+      submittedAt: fresh.submittedAt,
+      resultId: existingResult?._id,
+      ...freshScoring
+    };
+  }
 
-  await attempt.save();
+  const questions = await loadAttemptQuestionsInOrder(claimed);
+  const scoring = evaluateAndBuildReview(claimed, questions);
+
+  claimed.totalQuestions = scoring.totalQuestions;
+  claimed.correctAnswers = scoring.correctAnswers;
+  claimed.wrongAnswers = scoring.wrongAnswers;
+  claimed.skipped = scoring.skipped;
+  claimed.marks = scoring.marks;
+  claimed.maximumMarks = scoring.maximumMarks;
+  claimed.passingMarks = scoring.passingMarks;
+  claimed.percentage = scoring.percentage;
+  claimed.accuracy = scoring.accuracy;
+  claimed.timeTaken = scoring.timeTaken;
+  claimed.passed = scoring.passed;
+  claimed.topicBreakdown = scoring.topicBreakdown;
+  claimed.difficultyBreakdown = scoring.difficultyBreakdown;
+  claimed.remainingTime = 0;
+
+  await claimed.save();
 
   const resultPayload = {
-    studentRef: attempt.studentRef,
-    quizRef: attempt.quizRef || null,
-    attemptRef: attempt._id,
-    board: attempt.board,
-    classLevel: attempt.classLevel,
-    subject: attempt.subject,
-    chapter: attempt.chapter,
+    studentRef: claimed.studentRef,
+    quizRef: claimed.quizRef || null,
+    attemptRef: claimed._id,
+    board: claimed.board,
+    classLevel: claimed.classLevel,
+    subject: claimed.subject,
+    chapter: claimed.chapter,
     totalQuestions: scoring.totalQuestions,
     correctAnswers: scoring.correctAnswers,
     wrongAnswers: scoring.wrongAnswers,
@@ -293,38 +333,46 @@ const finalizeAttempt = async (attempt, finalAnswers = null, statusLabel = 'Subm
   let resultDoc;
   try {
     resultDoc = await QuizResult.findOneAndUpdate(
-      { studentRef: attempt.studentRef, attemptRef: attempt._id },
+      { studentRef: claimed.studentRef, attemptRef: claimed._id },
       { $set: resultPayload },
       { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
     );
   } catch (err) {
     // Handle case where legacy quizRef unique index collides on retake
-    resultDoc = await QuizResult.findOne({ studentRef: attempt.studentRef, quizRef: attempt.quizRef });
+    resultDoc = await QuizResult.findOne({ studentRef: claimed.studentRef, quizRef: claimed.quizRef });
     if (!resultDoc) throw err;
   }
 
   return {
-    attemptId: attempt._id,
-    quizRef: attempt.quizRef,
-    isDynamic: attempt.isDynamic,
-    title: attempt.title,
-    board: attempt.board,
-    classLevel: attempt.classLevel,
-    subject: attempt.subject,
-    chapter: attempt.chapter,
-    difficulty: attempt.difficulty,
-    status: attempt.status,
-    submittedAt: attempt.submittedAt,
+    attemptId: claimed._id,
+    quizRef: claimed.quizRef,
+    isDynamic: claimed.isDynamic,
+    title: claimed.title,
+    board: claimed.board,
+    classLevel: claimed.classLevel,
+    subject: claimed.subject,
+    chapter: claimed.chapter,
+    difficulty: claimed.difficulty,
+    status: claimed.status,
+    submittedAt: claimed.submittedAt,
     resultId: resultDoc._id,
     ...scoring
   };
 };
 
-const ensureAttemptAccess = (req, attempt) => {
+const ensureAttemptAccess = async (req, attempt, { write = false } = {}) => {
   const userId = String(getUserId(req) || '');
-  if (!isTeacherOrAdmin(req) && attempt.studentRef.toString() !== userId) {
-    throw new ForbiddenError('You do not have permission to access this attempt');
+  if (String(attempt.studentRef) === userId) return;
+  if (isAdmin(req)) return;
+  if (!write && isTeacherOrAdmin(req) && attempt.quizRef) {
+    const quiz = await Quiz.findById(attempt.quizRef).select('createdBy courseRef').lean();
+    if (quiz?.createdBy && String(quiz.createdBy) === userId) return;
+    if (quiz?.courseRef) {
+      const course = await Course.findById(quiz.courseRef).select('teacherRef').lean();
+      if (course?.teacherRef && String(course.teacherRef) === userId) return;
+    }
   }
+  throw new ForbiddenError('You do not have permission to access this attempt');
 };
 
 // POST /api/v1/quizzes/dynamic/generate
@@ -502,24 +550,37 @@ const handleAutoSave = async (attempt, quizDurationMinutes, payload = {}) => {
     return finalizeAttempt(attempt, payload.answers, 'Auto-Submitted');
   }
 
+  const updateSet = {
+    remainingTime: Math.max(0, Math.floor(timeLimit - timeElapsed))
+  };
   if (payload.currentQuestionIndex !== undefined) {
-    attempt.currentQuestionIndex = Math.max(0, Number(payload.currentQuestionIndex) || 0);
+    updateSet.currentQuestionIndex = Math.max(0, Number(payload.currentQuestionIndex) || 0);
   }
-  if (payload.answers !== undefined) {
-    attempt.answers = normalizeIncomingAnswers(payload.answers);
+  if (payload.answers !== undefined && payload.answers && typeof payload.answers === 'object') {
+    const cleaned = normalizeIncomingAnswers(payload.answers);
+    for (const [qId, vals] of Object.entries(cleaned)) {
+      updateSet[`answers.${qId}`] = vals;
+    }
   }
   if (Array.isArray(payload.markedForReview)) {
-    attempt.markedForReview = payload.markedForReview.filter((id) => isValidObjectId(id));
+    updateSet.markedForReview = payload.markedForReview.filter((id) => isValidObjectId(id));
   }
   if (Array.isArray(payload.visitedQuestions)) {
-    attempt.visitedQuestions = payload.visitedQuestions.filter((id) => isValidObjectId(id));
+    updateSet.visitedQuestions = payload.visitedQuestions.filter((id) => isValidObjectId(id));
   }
-  attempt.remainingTime = Math.max(0, Math.floor(timeLimit - timeElapsed));
-  await attempt.save();
+
+  const saved = await QuizAttempt.findOneAndUpdate(
+    { _id: attempt._id, status: 'In Progress' },
+    { $set: updateSet },
+    { returnDocument: 'after' }
+  );
+  if (!saved) {
+    throw new BadRequestError('Attempt is no longer in progress');
+  }
 
   return {
-    ...attempt.toObject(),
-    answers: serializeAnswersMap(attempt.answers)
+    ...saved.toObject(),
+    answers: serializeAnswersMap(saved.answers)
   };
 };
 
@@ -543,7 +604,7 @@ const autoSaveByAttempt = async (req, res) => {
   if (!isValidObjectId(req.params.attemptId)) throw new BadRequestError('Invalid attemptId');
   const attempt = await QuizAttempt.findById(req.params.attemptId);
   if (!attempt) throw new NotFoundError('Attempt not found');
-  ensureAttemptAccess(req, attempt);
+  await ensureAttemptAccess(req, attempt, { write: true });
   if (attempt.status !== 'In Progress') {
     throw new BadRequestError('Attempt is no longer in progress');
   }
@@ -571,7 +632,10 @@ const submitByAttempt = async (req, res) => {
   if (!isValidObjectId(req.params.attemptId)) throw new BadRequestError('Invalid attemptId');
   const attempt = await QuizAttempt.findById(req.params.attemptId);
   if (!attempt) throw new NotFoundError('Attempt not found');
-  ensureAttemptAccess(req, attempt);
+  await ensureAttemptAccess(req, attempt, { write: true });
+  if (attempt.status === 'Abandoned') {
+    throw new BadRequestError('Cannot submit an abandoned attempt');
+  }
   if (attempt.status !== 'In Progress') {
     // Idempotent return of scored result if already submitted
     const questions = await loadAttemptQuestionsInOrder(attempt);
@@ -614,10 +678,11 @@ const getQuizResult = async (req, res) => {
   if (!attempt) {
     const legacyResult = await QuizResult.findOne({ studentRef: targetStudentId, quizRef: req.params.quizId }).lean();
     if (!legacyResult) throw new NotFoundError('Result not found');
+    await ensureAttemptAccess(req, legacyResult);
     return res.status(200).json(responseFormatter.success('Result fetched', legacyResult));
   }
 
-  ensureAttemptAccess(req, attempt);
+  await ensureAttemptAccess(req, attempt);
   const questions = await loadAttemptQuestionsInOrder(attempt);
   const scoring = evaluateAndBuildReview(attempt, questions);
 
@@ -642,7 +707,11 @@ const getAttemptById = async (req, res) => {
   if (!isValidObjectId(req.params.attemptId)) throw new BadRequestError('Invalid attemptId');
   const attempt = await QuizAttempt.findById(req.params.attemptId);
   if (!attempt) throw new NotFoundError('Attempt not found');
-  ensureAttemptAccess(req, attempt);
+  await ensureAttemptAccess(req, attempt);
+
+  if (attempt.status === 'Abandoned') {
+    throw new BadRequestError('Review is not available for abandoned attempts');
+  }
 
   const questions = await loadAttemptQuestionsInOrder(attempt);
   if (attempt.status === 'In Progress') {
@@ -673,10 +742,13 @@ const getAttemptResult = async (req, res) => {
   if (!isValidObjectId(req.params.attemptId)) throw new BadRequestError('Invalid attemptId');
   const attempt = await QuizAttempt.findById(req.params.attemptId);
   if (!attempt) throw new NotFoundError('Attempt not found');
-  ensureAttemptAccess(req, attempt);
+  await ensureAttemptAccess(req, attempt);
 
   if (attempt.status === 'In Progress') {
     throw new BadRequestError('Test has not been submitted yet');
+  }
+  if (attempt.status === 'Abandoned') {
+    throw new BadRequestError('Results and review are not available for abandoned attempts');
   }
 
   const questions = await loadAttemptQuestionsInOrder(attempt);
@@ -702,7 +774,20 @@ const getAttemptResult = async (req, res) => {
 // GET /api/v1/quizzes/attempts/history
 const getAttemptHistory = async (req, res) => {
   const filter = {};
-  if (isTeacherOrAdmin(req)) {
+  if (isAdmin(req)) {
+    if (req.query.studentId) {
+      if (!isValidObjectId(req.query.studentId)) throw new BadRequestError('Invalid studentId');
+      filter.studentRef = req.query.studentId;
+    }
+  } else if (isTeacherOrAdmin(req)) {
+    const userId = getUserId(req);
+    const ownedCourseIds = await Course.find({ teacherRef: userId }).distinct('_id');
+    const quizOr = [{ createdBy: userId }];
+    if (ownedCourseIds.length > 0) {
+      quizOr.push({ courseRef: { $in: ownedCourseIds } });
+    }
+    const ownedQuizIds = await Quiz.find({ $or: quizOr }).distinct('_id');
+    filter.quizRef = { $in: ownedQuizIds };
     if (req.query.studentId) {
       if (!isValidObjectId(req.query.studentId)) throw new BadRequestError('Invalid studentId');
       filter.studentRef = req.query.studentId;

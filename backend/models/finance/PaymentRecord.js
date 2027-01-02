@@ -2,7 +2,7 @@ const mongoose = require('mongoose');
 
 const paymentRecordSchema = new mongoose.Schema({
   organizationId: { type: mongoose.Schema.Types.ObjectId, ref: 'Organization', required: true },
-  invoiceId: { type: mongoose.Schema.Types.ObjectId, ref: 'Invoice' }, 
+  invoiceId: { type: mongoose.Schema.Types.ObjectId, ref: 'FinanceInvoice' }, 
   customerId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   
   amount: { type: Number, required: true },

@@ -7,10 +7,14 @@ import { API_BASE_URL } from '../services/apiClient';
 
 const loadTranslations = async (language) => {
   try {
-    const response = await axios.get(`${API_BASE_URL}/i18n/translations/${language}?module=common`);
-    return response.data && typeof response.data === 'object' ? response.data : {};
+    const response = await axios.get(
+      `${API_BASE_URL}/i18n/translations/${encodeURIComponent(language)}?module=common`,
+      { timeout: 10000 }
+    );
+    const payload = response.data?.data ?? response.data;
+    return payload && typeof payload === 'object' && !Array.isArray(payload) ? payload : {};
   } catch (error) {
-    console.error(`Failed to load translations for ${language}`, error);
+    console.warn(`Failed to load translations for ${language}:`, error?.message || error);
     return {};
   }
 };

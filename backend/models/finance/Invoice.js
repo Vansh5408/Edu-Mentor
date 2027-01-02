@@ -34,4 +34,4 @@ const invoiceSchema = new mongoose.Schema({
 invoiceSchema.index({ organizationId: 1, status: 1 });
 invoiceSchema.index({ customerId: 1 });
 
-module.exports = mongoose.models.Invoice || mongoose.model('Invoice', invoiceSchema);
+module.exports = mongoose.models.FinanceInvoice || mongoose.model('FinanceInvoice', invoiceSchema);

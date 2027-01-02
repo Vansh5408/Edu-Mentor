@@ -1,25 +1,18 @@
 const mongoose = require('mongoose');
+const Exam = require('../models/Exam');
 const ExamSession = require('../models/ExamSession');
 const proctoringEngine = require('../services/proctoringEngine');
 const logger = require('../utils/logger');
-const { verifyAccessToken } = require('../middlewares/authMiddleware');
+const { authenticateSocketUser } = require('../middlewares/authMiddleware');
 
 module.exports = function initProctoringSockets(io) {
   const proctorIo = io.of('/proctoring');
 
   proctorIo.use(async (socket, next) => {
     try {
-      const token = socket.handshake.auth && socket.handshake.auth.token;
-      if (!token) return next(new Error('Authentication error'));
-
-      const decoded = verifyAccessToken(token);
-      socket.user = {
-        ...decoded,
-        id: decoded.id || decoded._id || decoded.userId,
-        role: String(decoded.role || '').toLowerCase(),
-      };
+      socket.user = await authenticateSocketUser(socket);
       return next();
-    } catch (err) {
+    } catch (_err) {
       return next(new Error('Authentication error'));
     }
   });
@@ -38,12 +31,13 @@ module.exports = function initProctoringSockets(io) {
         }
         const role = String(socket.user.role || '').toLowerCase();
         const isOwner = String(session.studentId) === String(socket.user.id);
-        const isStaff = role === 'teacher' || role === 'admin';
+        const isStaff = role === 'teacher' || role === 'admin' || role === 'superadmin' || role === 'institute owner';
         if (!isOwner && !isStaff) {
           return socket.emit('proctor_error', { message: 'Forbidden: not session owner' });
         }
         socket.join(`session_${sessionId}`);
         socket.sessionId = sessionId;
+        socket.examId = session.examId ? String(session.examId) : null;
         logger.info(`User ${socket.user.id} joined proctoring session ${sessionId}`);
       } catch (err) {
         logger.error('Error joining proctoring session', err);
@@ -51,11 +45,30 @@ module.exports = function initProctoringSockets(io) {
       }
     });
 
-    socket.on('monitor_exam', (examId) => {
-      const role = String(socket.user.role || '').toLowerCase();
-      if (role === 'teacher' || role === 'admin') {
+    socket.on('monitor_exam', async (examId) => {
+      try {
+        if (!examId || !mongoose.Types.ObjectId.isValid(examId)) {
+          return socket.emit('proctor_error', { message: 'Invalid exam ID' });
+        }
+        const role = String(socket.user.role || '').toLowerCase();
+        const isAdmin = role === 'admin' || role === 'superadmin' || role === 'institute owner';
+        if (role !== 'teacher' && !isAdmin) {
+          return socket.emit('proctor_error', { message: 'Forbidden: insufficient permissions' });
+        }
+
+        const exam = await Exam.findById(examId).select('createdBy');
+        if (!exam) {
+          return socket.emit('proctor_error', { message: 'Exam not found' });
+        }
+        if (!isAdmin && String(exam.createdBy || '') !== String(socket.user.id)) {
+          return socket.emit('proctor_error', { message: 'Forbidden: not exam owner' });
+        }
+
         socket.join(`monitor_${examId}`);
         logger.info(`Staff ${socket.user.id} monitoring exam ${examId}`);
+      } catch (err) {
+        logger.error('Error monitoring exam', err);
+        socket.emit('proctor_error', { message: 'Failed to monitor exam' });
       }
     });
 
@@ -71,8 +84,9 @@ module.exports = function initProctoringSockets(io) {
 
         const event = await proctoringEngine.recordEvent(payload);
 
-        if (data.examId) {
-          proctorIo.to(`monitor_${data.examId}`).emit('student_event', {
+        // Emit only to the exam room bound to the verified session, never client-supplied data.examId.
+        if (socket.examId) {
+          proctorIo.to(`monitor_${socket.examId}`).emit('student_event', {
             studentId: socket.user.id,
             sessionId: socket.sessionId,
             event,

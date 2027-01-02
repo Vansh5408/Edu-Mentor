@@ -3,7 +3,6 @@ import AppRouter from './routes';
 import { AuthProvider } from './contexts/AuthContext';
 import { CourseProvider } from './contexts/CourseContext';
 import { OfflineProvider } from './context/OfflineContext';
-import { SecurityProvider } from './context/SecurityContext';
 import { ChatProvider } from './context/ChatContext';
 import { CMSProvider } from './context/CMSContext';
 import { TenantProvider } from './context/TenantContext';
@@ -29,69 +28,66 @@ import { WorkflowProvider } from './context/WorkflowContext';
 import { PrivacyProvider } from './context/PrivacyContext';
 import { AIOpsProvider } from './context/AIOpsContext';
 import { SearchProvider } from './context/SearchContext';
-import './index.css';
 
 function App() {
   return (
-    <TenantProvider>
-      <AuthProvider>
+    <AuthProvider>
+      <TenantProvider>
         <CourseProvider>
           <OfflineProvider>
-            <SecurityProvider>
-          <ChatProvider>
-            <CMSProvider>
-              <ExamProvider>
-                <ProctoringProvider>
-                  <CareerProvider>
-                    <ContentStudioProvider>
-                      <ERPProvider>
-                        <AICopilotProvider>
-                          <IntegrationProvider>
-                            <AnalyticsPlatformProvider>
-                              <OperationsProvider>
-                                <CommunicationProvider>
-                                  <LibraryProvider>
-                                    <GamificationProvider>
-                                      <PersonalizationProvider>
-                                        <TeacherAIProvider>
-                                          <SupportProvider>
-                                            <IAMProvider>
-                                              <FinanceProvider>
-                                                <HRProvider>
-                                                  <WorkflowProvider>
-                                                    <PrivacyProvider>
-                                                      <AIOpsProvider>
-                                                        <SearchProvider>
-                                                          <AppRouter />
-                                                        </SearchProvider>
-                                                      </AIOpsProvider>
-                                                    </PrivacyProvider>
-                                                  </WorkflowProvider>
-                                                </HRProvider>
-                                              </FinanceProvider>
-                                            </IAMProvider>
-                                          </SupportProvider>
-                                        </TeacherAIProvider>
-                                      </PersonalizationProvider>
-                                    </GamificationProvider>
-                                  </LibraryProvider>
-                                </CommunicationProvider>
-                              </OperationsProvider>
-                            </AnalyticsPlatformProvider>
-                          </IntegrationProvider>
-                        </AICopilotProvider>
-                      </ERPProvider>
-                    </ContentStudioProvider>
-                  </CareerProvider>
-                </ProctoringProvider>
-              </ExamProvider>
-            </CMSProvider>
-          </ChatProvider>
-            </SecurityProvider>
+            <ChatProvider>
+              <CMSProvider>
+                <ExamProvider>
+                  <ProctoringProvider>
+                    <CareerProvider>
+                      <ContentStudioProvider>
+                        <ERPProvider>
+                          <AICopilotProvider>
+                            <IntegrationProvider>
+                              <AnalyticsPlatformProvider>
+                                <OperationsProvider>
+                                  <CommunicationProvider>
+                                    <LibraryProvider>
+                                      <GamificationProvider>
+                                        <PersonalizationProvider>
+                                          <TeacherAIProvider>
+                                            <SupportProvider>
+                                              <IAMProvider>
+                                                <FinanceProvider>
+                                                  <HRProvider>
+                                                    <WorkflowProvider>
+                                                      <PrivacyProvider>
+                                                        <AIOpsProvider>
+                                                          <SearchProvider>
+                                                            <AppRouter />
+                                                          </SearchProvider>
+                                                        </AIOpsProvider>
+                                                      </PrivacyProvider>
+                                                    </WorkflowProvider>
+                                                  </HRProvider>
+                                                </FinanceProvider>
+                                              </IAMProvider>
+                                            </SupportProvider>
+                                          </TeacherAIProvider>
+                                        </PersonalizationProvider>
+                                      </GamificationProvider>
+                                    </LibraryProvider>
+                                  </CommunicationProvider>
+                                </OperationsProvider>
+                              </AnalyticsPlatformProvider>
+                            </IntegrationProvider>
+                          </AICopilotProvider>
+                        </ERPProvider>
+                      </ContentStudioProvider>
+                    </CareerProvider>
+                  </ProctoringProvider>
+                </ExamProvider>
+              </CMSProvider>
+            </ChatProvider>
           </OfflineProvider>
         </CourseProvider>
-      </AuthProvider>
-    </TenantProvider>
+      </TenantProvider>
+    </AuthProvider>
   );
 }
 

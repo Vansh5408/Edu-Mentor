@@ -6,19 +6,18 @@ const StudentGamificationProfile = require('../../models/Gamification/StudentGam
 const AppError = require('../../utils/AppError');
 
 const linkStudent = async (parentId, studentEmail, relationType) => {
-  const student = await Student.findOne({ email: studentEmail });
+  const normalizedEmail = String(studentEmail || '').trim().toLowerCase();
+  const student = await Student.findOne({ email: normalizedEmail });
   if (!student) throw new AppError('Student not found', 404);
 
   const existing = await ParentStudentRelation.findOne({ parentRef: parentId, studentRef: student._id });
   if (existing) throw new AppError('Link already exists or is pending', 400);
 
-  
-  
   return await ParentStudentRelation.create({
     parentRef: parentId,
     studentRef: student._id,
     relationType,
-    approvalStatus: 'Approved' 
+    approvalStatus: 'Pending'
   });
 };
 
@@ -26,10 +25,11 @@ const getChildren = async (parentId) => {
   const relations = await ParentStudentRelation.find({ parentRef: parentId, approvalStatus: 'Approved' })
     .populate({
       path: 'studentRef',
-      select: 'fullName email profileImage class schoolName'
+      model: Student,
+      select: 'fullName name email profileImage class schoolName'
     });
     
-  return relations.map(r => r.studentRef);
+  return relations.map(r => r.studentRef).filter(Boolean);
 };
 
 
@@ -42,9 +42,19 @@ const verifyParentAccess = async (parentId, studentId) => {
 const getStudentPerformance = async (parentId, studentId) => {
   await verifyParentAccess(parentId, studentId);
 
-  
-  const quizzes = await QuizResult.find({ student: studentId }).sort({ createdAt: -1 }).limit(10);
-  const averageScore = quizzes.length > 0 ? (quizzes.reduce((acc, q) => acc + q.score, 0) / quizzes.length).toFixed(1) : 0;
+  const quizzes = await QuizResult.find({ studentRef: studentId }).sort({ createdAt: -1 }).limit(10);
+  const averageScore = quizzes.length > 0
+    ? Number(
+        (
+          quizzes.reduce((acc, q) => {
+            const pct = typeof q.percentage === 'number'
+              ? q.percentage
+              : (q.maximumMarks ? (q.marks / q.maximumMarks) * 100 : 0);
+            return acc + pct;
+          }, 0) / quizzes.length
+        ).toFixed(1)
+      )
+    : 0;
   
   
   const gamification = await StudentGamificationProfile.findOne({ studentRef: studentId });

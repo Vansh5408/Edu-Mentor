@@ -7,11 +7,20 @@ import SectionHeading from '../../components/home/SectionHeading';
 
 const stripHtml = (value) => {
   if (typeof value !== 'string') return '';
-  return value.replace(/<[^>]*>/g, '').trim();
+  return value
+    .replace(/<[^>]*>/g, '')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .trim();
 };
 
 const AnnouncementsPage = () => {
-  const { announcements = [], fetchAnnouncements, loading } = useCMS() || {};
+  const { announcements, fetchAnnouncements, loading, error } = useCMS() || {};
+  const safeAnnouncements = Array.isArray(announcements) ? announcements : [];
 
   useEffect(() => {
     if (fetchAnnouncements) fetchAnnouncements();
@@ -30,7 +39,11 @@ const AnnouncementsPage = () => {
 
           {loading ? (
             <div className="text-center py-12 text-slate-500">Loading announcements...</div>
-          ) : announcements.length === 0 ? (
+          ) : error ? (
+            <div className="bg-red-50 border border-red-200 rounded-2xl p-8 text-center text-red-700 text-sm">
+              {error}
+            </div>
+          ) : safeAnnouncements.length === 0 ? (
             <div className="bg-white border border-slate-200 rounded-2xl p-12 text-center">
               <FiBell className="mx-auto text-4xl text-slate-300 mb-3" />
               <h3 className="text-lg font-bold text-slate-900 mb-1">All caught up!</h3>
@@ -38,7 +51,7 @@ const AnnouncementsPage = () => {
             </div>
           ) : (
             <div className="space-y-5">
-              {announcements.map((announcement) => (
+              {safeAnnouncements.map((announcement) => (
                 <article
                   key={announcement._id}
                   className={`border rounded-2xl p-6 shadow-sm ${

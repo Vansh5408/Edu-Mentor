@@ -177,6 +177,7 @@ const DynamicTestHub = () => {
     classLevel: '',
     subject: '',
     chapter: '',
+    chapterKey: '',
     difficulty: 'all',
     questionCount: 10,
     duration: 15,
@@ -205,6 +206,10 @@ const DynamicTestHub = () => {
   const switchTab = (tab) => {
     setActiveTab(tab);
     setError('');
+    if (location.pathname.endsWith('/history')) {
+      navigate(tab === 'builder' ? '/student/quizzes' : `/student/quizzes?tab=${tab}`, { replace: true });
+      return;
+    }
     setSearchParams(tab === 'builder' ? {} : { tab });
   };
 
@@ -275,18 +280,32 @@ const DynamicTestHub = () => {
     if (activeTab === 'history') loadHistory();
   }, [activeTab, loadPublishedQuizzes, loadHistory]);
 
+  const makeChapterKey = (ch) =>
+    `${ch?.board || ''}|${ch?.classLevel || ''}|${ch?.subject || ''}|${ch?.chapter || ''}`;
+
   const matchingChapterPool = useMemo(() => {
+    if (config.chapterKey) {
+      const exact = meta.chapters.find((c) => makeChapterKey(c) === config.chapterKey);
+      return exact ? Number(exact.count) || 0 : 0;
+    }
     if (!config.chapter) {
       return meta.chapters.reduce((sum, c) => sum + (Number(c.count) || 0), 0) || meta.totalQuestions;
     }
-    const found = meta.chapters.find((c) => c.chapter === config.chapter);
-    return found ? Number(found.count) || 0 : 0;
-  }, [meta, config.chapter]);
+    return meta.chapters
+      .filter((c) => c.chapter === config.chapter)
+      .reduce((sum, c) => sum + (Number(c.count) || 0), 0);
+  }, [meta, config.chapter, config.chapterKey]);
 
   const buildPayload = () => {
+    const safeCount = Math.max(1, Number(config.questionCount) || 10);
+    const rawDuration = Number(config.duration);
+    const safeDuration = Number.isFinite(rawDuration) && rawDuration >= 5
+      ? Math.min(180, rawDuration)
+      : Math.max(10, Math.ceil(safeCount * 1.5));
+
     const payload = {
-      questionCount: Number(config.questionCount) || 10,
-      duration: Number(config.duration) || Math.max(10, Math.ceil((Number(config.questionCount) || 10) * 1.5)),
+      questionCount: safeCount,
+      duration: safeDuration,
     };
     if (config.board && config.board !== 'all') payload.board = config.board;
     if (config.classLevel) payload.classLevel = config.classLevel;
@@ -321,7 +340,7 @@ const DynamicTestHub = () => {
         throw new Error('Server did not return an attempt ID.');
       }
     } catch (err) {
-      setError(err.response?.data?.message || 'Unable to generate randomized test. Try broadening your filters.');
+      setError(err?.response?.data?.message || err?.message || 'Unable to generate randomized test. Try broadening your filters.');
     } finally {
       setStarting(false);
     }
@@ -333,6 +352,7 @@ const DynamicTestHub = () => {
       classLevel: '',
       subject: '',
       chapter: '',
+      chapterKey: '',
       difficulty: 'all',
       questionCount: 10,
       duration: 15,
@@ -430,7 +450,7 @@ const DynamicTestHub = () => {
                       key={board}
                       type="button"
                       onClick={() => {
-                        setConfig((prev) => ({ ...prev, board, classLevel: '', subject: '', chapter: '' }));
+                        setConfig((prev) => ({ ...prev, board, classLevel: '', subject: '', chapter: '', chapterKey: '' }));
                         setPreviewInfo(null);
                       }}
                       className={`px-5 py-2.5 rounded-xl text-sm font-bold border transition-all ${
@@ -455,7 +475,7 @@ const DynamicTestHub = () => {
                 <select
                   value={config.classLevel}
                   onChange={(e) => {
-                    setConfig((prev) => ({ ...prev, classLevel: e.target.value, subject: '', chapter: '' }));
+                    setConfig((prev) => ({ ...prev, classLevel: e.target.value, subject: '', chapter: '', chapterKey: '' }));
                     setPreviewInfo(null);
                   }}
                   className="w-full px-4 py-3 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
@@ -474,7 +494,7 @@ const DynamicTestHub = () => {
                 <select
                   value={config.subject}
                   onChange={(e) => {
-                    setConfig((prev) => ({ ...prev, subject: e.target.value, chapter: '' }));
+                    setConfig((prev) => ({ ...prev, subject: e.target.value, chapter: '', chapterKey: '' }));
                     setPreviewInfo(null);
                   }}
                   className="w-full px-4 py-3 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
@@ -493,19 +513,31 @@ const DynamicTestHub = () => {
                 4. Chapter Focus
               </label>
               <select
-                value={config.chapter}
+                value={config.chapterKey}
                 onChange={(e) => {
-                  setConfig((prev) => ({ ...prev, chapter: e.target.value }));
+                  const key = e.target.value;
+                  const found = meta.chapters.find((c) => makeChapterKey(c) === key);
+                  setConfig((prev) => ({
+                    ...prev,
+                    chapterKey: key,
+                    chapter: found ? found.chapter : '',
+                    board: found?.board || prev.board,
+                    classLevel: found?.classLevel ? String(found.classLevel) : prev.classLevel,
+                    subject: found?.subject || prev.subject,
+                  }));
                   setPreviewInfo(null);
                 }}
                 className="w-full px-4 py-3 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
               >
                 <option value="">All Chapters ({matchingChapterPool} questions available)</option>
-                {meta.chapters.map((ch, idx) => (
-                  <option key={`${ch.board}-${ch.classLevel}-${ch.subject}-${ch.chapter}-${idx}`} value={ch.chapter}>
-                    {ch.chapter} — {ch.subject} (Class {ch.classLevel}, {ch.board}) • {ch.count} Qs
-                  </option>
-                ))}
+                {meta.chapters.map((ch, idx) => {
+                  const key = makeChapterKey(ch);
+                  return (
+                    <option key={`${key}-${idx}`} value={key}>
+                      {ch.chapter} — {ch.subject} (Class {ch.classLevel}, {ch.board}) • {ch.count} Qs
+                    </option>
+                  );
+                })}
               </select>
             </div>
 
@@ -584,7 +616,13 @@ const DynamicTestHub = () => {
                   min="5"
                   max="180"
                   value={config.duration}
-                  onChange={(e) => setConfig((prev) => ({ ...prev, duration: Math.max(5, Number(e.target.value) || 15) }))}
+                  onChange={(e) => setConfig((prev) => ({ ...prev, duration: e.target.value === '' ? '' : Number(e.target.value) }))}
+                  onBlur={() => setConfig((prev) => {
+                    const num = Number(prev.duration);
+                    if (!Number.isFinite(num) || num < 5) return { ...prev, duration: 5 };
+                    if (num > 180) return { ...prev, duration: 180 };
+                    return { ...prev, duration: Math.round(num) };
+                  })}
                   className="w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
                 />
               </div>
@@ -764,11 +802,12 @@ const DynamicTestHub = () => {
               </thead>
               <tbody className="divide-y divide-slate-100 text-sm">
                 {history.map((att) => {
+                  const attId = att._id || att.attemptId;
                   const pct = Math.round(Number(att.percentage || 0));
                   const acc = Math.round(Number(att.accuracy || 0));
                   const inProgress = att.status === 'In Progress';
                   return (
-                    <tr key={att._id || att.attemptId} className="hover:bg-slate-50/70">
+                    <tr key={attId} className="hover:bg-slate-50/70">
                       <td className="p-4">
                         <p className="font-bold text-slate-900">{att.title || att.quizRef?.title || 'Dynamic Practice Test'}</p>
                         <p className="text-xs text-slate-500">
@@ -803,14 +842,14 @@ const DynamicTestHub = () => {
                       <td className="p-4 text-right">
                         {inProgress ? (
                           <Link
-                            to={`/student/quiz/attempt/${att._id}`}
+                            to={`/student/quiz/attempt/${attId}`}
                             className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-amber-500 text-white text-xs font-bold hover:bg-amber-600"
                           >
                             Resume
                           </Link>
                         ) : (
                           <Link
-                            to={`/student/quiz/result/${att._id}`}
+                            to={`/student/quiz/result/${attId}`}
                             className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-bold hover:bg-indigo-100"
                           >
                             View Solutions

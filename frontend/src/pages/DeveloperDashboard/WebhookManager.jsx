@@ -5,6 +5,9 @@ import api from "../../services/apiClient";
 const WebhookManager = () => {
   const [webhooks, setWebhooks] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [submitError, setSubmitError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const [showModal, setShowModal] = useState(false);
   
   const [formData, setFormData] = useState({
@@ -23,11 +26,13 @@ const WebhookManager = () => {
   }, []);
 
   const fetchWebhooks = async () => {
+    setError('');
     try {
       const response = await api.get('/developer/webhooks');
       setWebhooks(Array.isArray(response?.data?.data) ? response.data.data : []);
-    } catch (error) {
-      console.error('Failed to fetch webhooks', error);
+    } catch (err) {
+      setWebhooks([]);
+      setError(err?.response?.data?.message || err?.message || 'Failed to load webhooks.');
     } finally {
       setLoading(false);
     }
@@ -35,15 +40,35 @@ const WebhookManager = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setSubmitError('');
+    let parsedUrl;
     try {
-      await api.post('/developer/webhooks', formData);
+      parsedUrl = new URL(formData.targetUrl.trim());
+    } catch {
+      setSubmitError('Please enter a valid webhook URL (starting with https:// or http://).');
+      return;
+    }
+    if (parsedUrl.protocol !== 'https:' && parsedUrl.protocol !== 'http:') {
+      setSubmitError('Webhook URL must use https:// or http:// protocol.');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await api.post('/developer/webhooks', {
+        ...formData,
+        targetUrl: parsedUrl.toString(),
+      });
       setShowModal(false);
       setFormData({ name: '', targetUrl: '', events: ['student.created'] });
-      fetchWebhooks();
-    } catch (error) {
-      console.error('Failed to create webhook', error);
+      await fetchWebhooks();
+    } catch (err) {
+      setSubmitError(err?.response?.data?.message || err?.message || 'Failed to create webhook.');
+    } finally {
+      setSubmitting(false);
     }
   };
+
+  const safeWebhooks = Array.isArray(webhooks) ? webhooks : [];
 
   const handleEventToggle = (event) => {
     setFormData(prev => {
@@ -65,7 +90,7 @@ const WebhookManager = () => {
           <p className="text-gray-500 mt-2">Subscribe to real-time events via HTTP callbacks.</p>
         </div>
         <button 
-          onClick={() => setShowModal(true)}
+          onClick={() => { setSubmitError(''); setShowModal(true); }}
           className="flex items-center space-x-2 bg-green-600 hover:bg-green-700 text-white px-5 py-2.5 rounded-xl font-medium transition-colors shadow-md"
         >
           <Plus className="w-5 h-5" />
@@ -73,19 +98,25 @@ const WebhookManager = () => {
         </button>
       </div>
 
+      {error && (
+        <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm">
+          {error}
+        </div>
+      )}
+
       {loading ? (
         <div className="text-center py-12">Loading...</div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {webhooks.length === 0 ? (
+          {safeWebhooks.length === 0 ? (
             <div className="col-span-full bg-white dark:bg-gray-800 p-12 text-center rounded-2xl border border-dashed border-gray-300 dark:border-gray-700">
               <Webhook className="w-12 h-12 mx-auto text-gray-400 mb-4" />
               <h3 className="text-lg font-medium text-gray-900 dark:text-white">No webhooks configured</h3>
               <p className="text-gray-500 mt-2">Create a webhook to receive real-time data when events happen in EduMentor.</p>
             </div>
           ) : (
-            webhooks.map((webhook) => (
-              <div key={webhook._id} className="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 p-6 flex flex-col h-full">
+            safeWebhooks.map((webhook, idx) => (
+              <div key={webhook._id || idx} className="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 p-6 flex flex-col h-full">
                 <div className="flex justify-between items-start mb-4">
                   <div>
                     <h3 className="text-xl font-bold text-gray-900 dark:text-white flex items-center">
@@ -95,8 +126,8 @@ const WebhookManager = () => {
                     <p className="text-sm text-gray-500 mt-1 font-mono break-all">{webhook.targetUrl}</p>
                   </div>
                   <div className="flex space-x-2">
-                    <button className="text-gray-400 hover:text-blue-500 p-1"><Edit2 className="w-4 h-4" /></button>
-                    <button className="text-gray-400 hover:text-red-500 p-1"><Trash2 className="w-4 h-4" /></button>
+                    <button type="button" disabled title="Editing webhooks is not yet supported" className="text-gray-300 p-1 cursor-not-allowed"><Edit2 className="w-4 h-4" /></button>
+                    <button type="button" disabled title="Deleting webhooks is not yet supported" className="text-gray-300 p-1 cursor-not-allowed"><Trash2 className="w-4 h-4" /></button>
                   </div>
                 </div>
                 
@@ -106,7 +137,7 @@ const WebhookManager = () => {
                     Subscribed Events
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    {webhook.events.map(e => (
+                    {(Array.isArray(webhook.events) ? webhook.events : []).map(e => (
                       <span key={e} className="px-2 py-1 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 text-xs rounded-md">
                         {e}
                       </span>
@@ -145,7 +176,16 @@ const WebhookManager = () => {
                   className="w-full px-4 py-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-transparent outline-none transition-all dark:text-white"
                   required
                 />
+                <p className="text-xs text-gray-500 mt-1.5">HTTPS endpoints are strongly recommended for webhook security.</p>
+                {formData.targetUrl.trim().toLowerCase().startsWith('http://') && (
+                  <p className="text-xs text-amber-600 mt-1">Warning: Plain HTTP sends payloads unencrypted.</p>
+                )}
               </div>
+              {submitError && (
+                <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm">
+                  {submitError}
+                </div>
+              )}
               
               <div>
                 <label className="block text-gray-700 dark:text-gray-300 font-medium mb-3">Events to Subscribe</label>
@@ -179,10 +219,10 @@ const WebhookManager = () => {
                 </button>
                 <button 
                   type="submit"
-                  disabled={formData.events.length === 0}
+                  disabled={submitting || formData.events.length === 0}
                   className="px-5 py-2.5 bg-green-600 hover:bg-green-700 text-white rounded-xl font-medium transition-colors shadow-md disabled:opacity-50"
                 >
-                  Create Webhook
+                  {submitting ? 'Creating...' : 'Create Webhook'}
                 </button>
               </div>
             </form>

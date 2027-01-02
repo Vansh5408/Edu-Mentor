@@ -11,15 +11,16 @@ const formatBytes = (bytes) => {
 
 const StorageIndicator = () => {
   const { storage } = useOffline();
-  
-  const usagePercentage = storage.quota ? (storage.usage / storage.quota) * 100 : 0;
+  const usage = Number(storage?.usage) || 0;
+  const quota = Number(storage?.quota) || 0;
+  const usagePercentage = quota > 0 ? (usage / quota) * 100 : 0;
 
   return (
     <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
       <div className="flex justify-between items-center mb-2">
         <h3 className="text-sm font-semibold text-gray-700">Offline Storage</h3>
         <span className="text-xs text-gray-500">
-          {formatBytes(storage.usage)} / {formatBytes(storage.quota)}
+          {formatBytes(usage)} / {formatBytes(quota)}
         </span>
       </div>
       

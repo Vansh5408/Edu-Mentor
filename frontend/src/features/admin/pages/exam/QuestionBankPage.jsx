@@ -1,7 +1,15 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { FiPlus, FiSearch, FiEdit2, FiTrash2, FiDatabase, FiCpu } from 'react-icons/fi';
 import api from '../../../../services/apiClient';
 import QuestionEditor from '../../../../components/exam/QuestionEditor';
+
+const getChapterLabel = (q) => {
+  const raw =
+    q?.chapterName ||
+    (q?.chapter && typeof q.chapter === 'object' ? q.chapter.title || q.chapter.name : q?.chapter) ||
+    q?.metadata?.topic;
+  return typeof raw === 'string' || typeof raw === 'number' ? String(raw) : '—';
+};
 
 const QuestionBankPage = () => {
   const [questions, setQuestions] = useState([]);
@@ -11,6 +19,8 @@ const QuestionBankPage = () => {
   const [showEditor, setShowEditor] = useState(false);
   const [editingQuestion, setEditingQuestion] = useState(null);
   const [aiGenerating, setAiGenerating] = useState(false);
+  const requestIdRef = useRef(0);
+  const abortControllerRef = useRef(null);
   const [filters, setFilters] = useState({
     board: '',
     classLevel: '',
@@ -19,7 +29,8 @@ const QuestionBankPage = () => {
     search: '',
   });
 
-  const fetchQuestions = useCallback(async () => {
+  const fetchQuestions = useCallback(async (signal) => {
+    const reqId = ++requestIdRef.current;
     setLoading(true);
     setError('');
     try {
@@ -30,23 +41,36 @@ const QuestionBankPage = () => {
       if (filters.difficulty) params.difficulty = filters.difficulty;
       if (filters.search.trim()) params.search = filters.search.trim();
 
-      const res = await api.get('/questions', { params });
+      const res = await api.get('/questions', { params, signal });
+      if (reqId !== requestIdRef.current) return;
       const payload = res?.data?.data ?? res?.data ?? [];
-      const list = Array.isArray(payload) ? payload : payload.questions || payload.items || [];
+      const list = Array.isArray(payload) ? payload : payload?.questions || payload?.items || [];
       setQuestions(Array.isArray(list) ? list : []);
     } catch (err) {
+      if (err?.name === 'AbortError' || err?.name === 'CanceledError' || err?.code === 'ERR_CANCELED') {
+        return;
+      }
+      if (reqId !== requestIdRef.current) return;
       setError(err.response?.data?.message || 'Unable to load question bank.');
       setQuestions([]);
     } finally {
-      setLoading(false);
+      if (reqId === requestIdRef.current) {
+        setLoading(false);
+      }
     }
   }, [filters]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      fetchQuestions();
+      abortControllerRef.current?.abort();
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
+      fetchQuestions(controller.signal);
     }, 200);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      abortControllerRef.current?.abort();
+    };
   }, [fetchQuestions]);
 
   const handleDelete = async (id) => {
@@ -226,7 +250,7 @@ const QuestionBankPage = () => {
                 const board = q.board || q.metadata?.board || '—';
                 const cls = q.classLevel || q.metadata?.classLevel || '';
                 const subject = q.subject || q.metadata?.subject || '—';
-                const chapter = q.chapterName || q.chapter?.title || q.chapter || q.metadata?.topic || '—';
+                const chapter = getChapterLabel(q);
                 const diff = (q.difficulty || q.metadata?.difficulty || 'medium').toLowerCase();
                 const diffColor =
                   diff === 'hard'
@@ -246,7 +270,7 @@ const QuestionBankPage = () => {
                     </td>
                     <td className="p-4 text-slate-600">
                       <p className="font-semibold text-slate-800">{subject}</p>
-                      <p className="text-xs text-slate-500 truncate max-w-[180px]">{String(chapter)}</p>
+                      <p className="text-xs text-slate-500 truncate max-w-[180px]">{chapter}</p>
                     </td>
                     <td className="p-4 whitespace-nowrap">
                       <span className={`px-2.5 py-1 rounded-full text-xs font-bold capitalize ${diffColor}`}>

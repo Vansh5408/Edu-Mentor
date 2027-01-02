@@ -13,6 +13,6 @@ const PlaceholderPage = ({ title, description }) => (
 export const MetricsExplorer = () => <PlaceholderPage title="Metrics Explorer" description="Query and visualize Prometheus-style time-series metrics." />;
 export const ServiceStatus = () => <PlaceholderPage title="Public Status Page" description="Configure the external status page for users." />;
 export const AlertManager = () => <PlaceholderPage title="Alert Manager" description="Configure thresholds and routing to PagerDuty/Slack." />;
-export const BackupCenter = () => <PlaceholderPage title="Disaster Recovery" runBackup="View automated backups and test DR procedures." />;
+export const BackupCenter = () => <PlaceholderPage title="Disaster Recovery" description="View automated backups and test DR procedures." />;
 export const CapacityPlanning = () => <PlaceholderPage title="Capacity Planning" description="Forecast database growth and API load." />;
 export const ErrorLogs = () => <PlaceholderPage title="Error Logs (Sentry View)" description="View unhandled exceptions, stack traces, and request contexts." />;

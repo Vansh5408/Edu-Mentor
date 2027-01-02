@@ -12,14 +12,28 @@ const getUserId = (req) => req.user?.id || req.user?._id;
 const isAdmin = (req) => String(req.user?.role || '').toLowerCase() === 'admin';
 const isValidObjectId = (id) => mongoose.Types.ObjectId.isValid(id);
 
+const isSafeHttpUrl = (rawUrl) => {
+  if (typeof rawUrl !== 'string' || !rawUrl.trim()) return false;
+  try {
+    const parsed = new URL(rawUrl.trim());
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+};
+
 const verifyTopicOwnership = async (topicId, req) => {
+  if (!topicId || !isValidObjectId(topicId)) {
+    if (isAdmin(req)) return { topic: null, chapter: null, course: null };
+    throw new ForbiddenError('Unauthorized to modify lessons without a valid topic');
+  }
   const topic = await Topic.findById(topicId).populate({
     path: 'chapterRef',
     populate: { path: 'courseRef' }
   });
   if (!topic) throw new NotFoundError('Topic not found');
   const course = topic.chapterRef?.courseRef;
-  if (!isAdmin(req) && course && course.teacherRef.toString() !== String(getUserId(req))) {
+  if (!isAdmin(req) && (!course || !course.teacherRef || String(course.teacherRef) !== String(getUserId(req)))) {
     throw new ForbiddenError('Unauthorized to modify lessons in this course');
   }
   return { topic, chapter: topic.chapterRef, course };
@@ -114,6 +128,9 @@ const uploadVideo = async (req, res) => {
 
   const videoUrl = req.file ? req.file.path : req.body.videoUrl;
   if (!videoUrl) throw new BadRequestError('Video file or videoUrl is required');
+  if (!req.file && !isSafeHttpUrl(videoUrl)) {
+    throw new BadRequestError('videoUrl must use http or https protocol');
+  }
 
   const video = await Video.create({
     lessonRef: req.params.id,
@@ -134,6 +151,9 @@ const uploadNotes = async (req, res) => {
 
   const pdfUrl = req.file ? req.file.path : req.body.pdfUrl;
   if (!pdfUrl) throw new BadRequestError('Notes file or pdfUrl is required');
+  if (!req.file && !isSafeHttpUrl(pdfUrl)) {
+    throw new BadRequestError('pdfUrl must use http or https protocol');
+  }
 
   const notes = await Notes.create({
     lessonRef: req.params.id,

@@ -1,14 +1,26 @@
 const mongoose = require('mongoose');
 const Assignment = require('../models/Assignment/Assignment');
 const AssignmentSubmission = require('../models/Assignment/AssignmentSubmission');
+const Course = require('../models/Course/Course');
+const Student = require('../models/Student/Student');
 const Enrollment = require('../models/Enrollment/Enrollment');
 const assignmentService = require('../services/assignmentService');
 const responseFormatter = require('../utils/responseFormatter');
 const { BadRequestError, NotFoundError, ForbiddenError } = require('../utils/AppError');
 
 const getUserId = (req) => req.user?.id || req.user?._id;
-const isAdmin = (req) => String(req.user?.role || '').toLowerCase() === 'admin';
+const isAdmin = (req) => ['admin', 'superadmin'].includes(String(req.user?.role || '').toLowerCase());
 const isValidObjectId = (id) => mongoose.Types.ObjectId.isValid(id);
+
+const verifyCourseOwnership = async (courseId, req) => {
+  if (!isValidObjectId(courseId)) throw new BadRequestError('Invalid courseRef');
+  const course = await Course.findById(courseId).select('teacherRef').lean();
+  if (!course) throw new NotFoundError('Course not found');
+  if (!isAdmin(req) && (!course.teacherRef || String(course.teacherRef) !== String(getUserId(req)))) {
+    throw new ForbiddenError('Unauthorized to manage assignments for this course');
+  }
+  return course;
+};
 
 const pickAssignmentFields = (body = {}) => {
   const allowed = {};
@@ -25,15 +37,30 @@ const pickAssignmentFields = (body = {}) => {
 
 const createAssignment = async (req, res) => {
   const data = pickAssignmentFields(req.body);
-  if (!data.title || !data.description || !data.courseRef || !data.maximumMarks || !data.deadline) {
+  if (!data.title || !data.description || !data.courseRef || data.maximumMarks === undefined || !data.deadline) {
     throw new BadRequestError('title, description, courseRef, maximumMarks, and deadline are required');
   }
-  if (!isValidObjectId(data.courseRef)) throw new BadRequestError('Invalid courseRef');
+  const maxMarks = Number(data.maximumMarks);
+  if (!Number.isFinite(maxMarks) || maxMarks <= 0) {
+    throw new BadRequestError('maximumMarks must be a positive number');
+  }
+  data.maximumMarks = maxMarks;
+  if (data.passingMarks !== undefined) {
+    const passMarks = Number(data.passingMarks);
+    if (!Number.isFinite(passMarks) || passMarks < 0 || passMarks > maxMarks) {
+      throw new BadRequestError('passingMarks must be between 0 and maximumMarks');
+    }
+    data.passingMarks = passMarks;
+  }
+  await verifyCourseOwnership(data.courseRef, req);
 
-  const assignment = await assignmentService.createAssignment({
-    ...data,
-    createdBy: getUserId(req)
-  });
+  const assignment = await assignmentService.createAssignment(
+    {
+      ...data,
+      createdBy: getUserId(req)
+    },
+    { isAdmin: isAdmin(req) }
+  );
   res.status(201).json(responseFormatter.success('Assignment created', assignment));
 };
 
@@ -48,11 +75,11 @@ const getSubmissionsForAssignment = async (req, res) => {
   if (!isValidObjectId(req.params.id)) throw new BadRequestError('Invalid assignment ID');
   const assignment = await Assignment.findById(req.params.id);
   if (!assignment) throw new NotFoundError('Assignment not found');
-  if (!isAdmin(req) && assignment.createdBy.toString() !== String(getUserId(req))) {
+  if (!isAdmin(req) && (!assignment.createdBy || String(assignment.createdBy) !== String(getUserId(req)))) {
     throw new ForbiddenError('Unauthorized');
   }
   const submissions = await AssignmentSubmission.find({ assignmentRef: req.params.id })
-    .populate('studentRef', 'fullName name email')
+    .populate({ path: 'studentRef', model: Student, select: 'fullName name email' })
     .sort({ createdAt: -1 })
     .lean();
   res.status(200).json(responseFormatter.success('Submissions fetched', submissions));
@@ -61,22 +88,27 @@ const getSubmissionsForAssignment = async (req, res) => {
 const gradeSubmission = async (req, res) => {
   if (!isValidObjectId(req.params.id)) throw new BadRequestError('Invalid submission ID');
   const { marks, feedbackText } = req.body;
-  if (marks === undefined || Number.isNaN(Number(marks))) {
+  const numericMarks = Number(marks);
+  if (marks === undefined || marks === null || marks === '' || !Number.isFinite(numericMarks)) {
     throw new BadRequestError('Valid marks are required');
   }
 
   const submission = await assignmentService.gradeSubmission(
     String(getUserId(req)),
     req.params.id,
-    Number(marks),
-    feedbackText
+    numericMarks,
+    feedbackText,
+    isAdmin(req)
   );
   res.status(200).json(responseFormatter.success('Submission graded', submission));
 };
 
 const getStudentAssignments = async (req, res) => {
   const studentId = getUserId(req);
-  const enrollments = await Enrollment.find({ student: studentId }).select('course').lean();
+  const enrollments = await Enrollment.find({
+    student: studentId,
+    status: { $in: ['Active', 'Completed'] }
+  }).select('course').lean();
   const courseIds = enrollments.map((e) => e.course);
 
   const assignments = courseIds.length > 0
@@ -112,10 +144,25 @@ const updateAssignment = async (req, res) => {
   if (!isValidObjectId(req.params.id)) throw new BadRequestError('Invalid assignment ID');
   const existing = await Assignment.findById(req.params.id);
   if (!existing) throw new NotFoundError('Assignment not found');
-  if (!isAdmin(req) && existing.createdBy.toString() !== String(getUserId(req))) {
+  if (!isAdmin(req) && (!existing.createdBy || String(existing.createdBy) !== String(getUserId(req)))) {
     throw new ForbiddenError('Unauthorized to update this assignment');
   }
   const updates = pickAssignmentFields(req.body);
+  if (updates.courseRef !== undefined) {
+    await verifyCourseOwnership(updates.courseRef, req);
+  }
+  const targetMax = updates.maximumMarks !== undefined ? Number(updates.maximumMarks) : existing.maximumMarks;
+  if (!Number.isFinite(targetMax) || targetMax <= 0) {
+    throw new BadRequestError('maximumMarks must be a positive number');
+  }
+  if (updates.maximumMarks !== undefined) updates.maximumMarks = targetMax;
+  if (updates.passingMarks !== undefined) {
+    const passMarks = Number(updates.passingMarks);
+    if (!Number.isFinite(passMarks) || passMarks < 0 || passMarks > targetMax) {
+      throw new BadRequestError('passingMarks must be between 0 and maximumMarks');
+    }
+    updates.passingMarks = passMarks;
+  }
   const assignment = await Assignment.findByIdAndUpdate(
     req.params.id,
     { $set: updates },
@@ -128,7 +175,7 @@ const deleteAssignment = async (req, res) => {
   if (!isValidObjectId(req.params.id)) throw new BadRequestError('Invalid assignment ID');
   const existing = await Assignment.findById(req.params.id);
   if (!existing) throw new NotFoundError('Assignment not found');
-  if (!isAdmin(req) && existing.createdBy.toString() !== String(getUserId(req))) {
+  if (!isAdmin(req) && (!existing.createdBy || String(existing.createdBy) !== String(getUserId(req)))) {
     throw new ForbiddenError('Unauthorized to delete this assignment');
   }
   await Assignment.findByIdAndDelete(req.params.id);

@@ -1,12 +1,22 @@
-import { precacheAndRoute, cleanupOutdatedCaches } from 'workbox-precaching';
+import { precacheAndRoute, cleanupOutdatedCaches, createHandlerBoundToURL } from 'workbox-precaching';
 import { clientsClaim } from 'workbox-core';
-
+import { NavigationRoute, registerRoute } from 'workbox-routing';
 
 precacheAndRoute(self.__WB_MANIFEST || []);
 
 cleanupOutdatedCaches();
 self.skipWaiting();
 clientsClaim();
+
+try {
+  const navigationHandler = createHandlerBoundToURL('/index.html');
+  const navigationRoute = new NavigationRoute(navigationHandler, {
+    denylist: [/^\/api\//]
+  });
+  registerRoute(navigationRoute);
+} catch (err) {
+  console.warn('[Service Worker] Navigation fallback registration skipped:', err);
+}
 
 
 self.addEventListener('push', (event) => {
@@ -36,7 +46,7 @@ self.addEventListener('push', (event) => {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
 
-  const targetUrl = event.notification.data.url;
+  const targetUrl = event.notification.data?.url || '/';
 
   event.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {

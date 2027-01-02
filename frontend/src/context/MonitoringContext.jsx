@@ -47,9 +47,14 @@ export const MonitoringProvider = ({ children }) => {
   };
 
   useEffect(() => {
+    if (!localStorage.getItem('accessToken')) {
+      setLoading(false);
+      return;
+    }
     fetchAllData();
-    
+
     const interval = setInterval(() => {
+      if (!localStorage.getItem('accessToken')) return;
       fetchDashboard();
     }, 15000);
     return () => clearInterval(interval);

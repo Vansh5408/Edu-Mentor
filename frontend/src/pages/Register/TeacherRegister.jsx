@@ -18,12 +18,17 @@ const TeacherRegister = () => {
     setIsLoading(true);
     setErrorMsg('');
     try {
-      await authService.registerTeacher({
-        ...data,
-        fullName: data.fullName.trim(),
-        email: data.email.trim(),
-        experienceYears: Number(data.experienceYears),
-      });
+      const exp = Number(data.experienceYears);
+      const payload = Object.fromEntries(
+        Object.entries({
+          fullName: data.fullName.trim(),
+          email: data.email.trim(),
+          password: data.password,
+          qualification: data.qualification.trim(),
+          experienceYears: Number.isFinite(exp) ? exp : 0,
+        }).filter(([, value]) => value !== '' && value !== undefined && value !== null)
+      );
+      await authService.registerTeacher(payload);
       setSuccess(true);
     } catch (err) {
       setErrorMsg(extractApiError(err, 'Registration failed. Please try again.'));
@@ -98,7 +103,10 @@ const TeacherRegister = () => {
                 label="Full Name"
                 placeholder="Dr. Priya Mehta"
                 autoComplete="name"
-                {...register('fullName', { required: 'Full name is required' })}
+                {...register('fullName', {
+                  required: 'Full name is required',
+                  minLength: { value: 2, message: 'Enter at least 2 characters' },
+                })}
                 error={errors.fullName}
               />
 
@@ -123,6 +131,8 @@ const TeacherRegister = () => {
                   {...register('experienceYears', {
                     required: 'Experience is required',
                     min: { value: 0, message: 'Cannot be negative' },
+                    max: { value: 80, message: 'Enter a valid number of years (0–80)' },
+                    validate: (v) => Number.isFinite(Number(v)) || 'Enter a valid number',
                   })}
                   error={errors.experienceYears}
                 />
@@ -139,12 +149,12 @@ const TeacherRegister = () => {
                   label="Password"
                   type={showPassword ? 'text' : 'password'}
                   autoComplete="new-password"
-                  placeholder="Min 8 chars, A-z, 0-9 & symbol"
+                  placeholder="Min 8 chars, A-z, 0-9 & special char"
                   {...register('password', {
                     required: 'Password is required',
                     pattern: {
-                      value: /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{8,}$/,
-                      message: 'Must contain 8+ chars, 1 uppercase, 1 lowercase, 1 number & 1 special char (@$!%*?&)',
+                      value: /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z\d]).{8,128}$/,
+                      message: 'Must be 8–128 chars with 1 uppercase, 1 lowercase, 1 number & 1 special character',
                     },
                   })}
                   error={errors.password}

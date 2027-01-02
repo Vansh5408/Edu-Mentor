@@ -2,19 +2,39 @@ import React, { useEffect } from 'react';
 import { usePrivacy } from '../../context/PrivacyContext';
 
 const PrivacyCenter = () => {
-  const { profile, fetchProfile, updateConsent } = usePrivacy();
+  const { profile, loading, error, fetchProfile } = usePrivacy();
 
   useEffect(() => {
     fetchProfile();
-  }, []);
+  }, [fetchProfile]);
 
-  if (!profile) return <div className="p-8 text-center text-gray-500">Loading Privacy Center...</div>;
+  if (loading && !profile) {
+    return <div className="p-8 text-center text-gray-500">Loading Privacy Center...</div>;
+  }
+
+  if (error && !profile) {
+    return (
+      <div className="p-8 max-w-4xl mx-auto">
+        <div role="alert" className="rounded-lg bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">
+          {error}
+        </div>
+      </div>
+    );
+  }
+
+  if (!profile) {
+    return <div className="p-8 text-center text-gray-500">Privacy preferences are unavailable right now.</div>;
+  }
+
+  const visibility = profile.profileVisibility || 'Organization';
+  const aiPersonalization = Boolean(profile.aiPersonalizationSettings?.allowPersonalizedRecommendations);
+  const emailMarketing = Boolean(profile.communicationPreferences?.emailMarketing);
 
   return (
     <div className="p-8 max-w-4xl mx-auto space-y-8">
       <div>
-        <h1 className="text-3xl font-bold text-gray-900">Privacy & Data Governance Center</h1>
-        <p className="text-gray-500 mt-2">Manage your data, privacy preferences, and consents in one place.</p>
+        <h1 className="text-3xl font-bold text-gray-900">Privacy &amp; Data Governance Center</h1>
+        <p className="text-gray-500 mt-2">View your current privacy preferences and consent defaults.</p>
       </div>
 
       <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
@@ -27,11 +47,9 @@ const PrivacyCenter = () => {
               <div className="font-medium text-gray-900">Profile Visibility</div>
               <div className="text-sm text-gray-500">Control who can see your profile details.</div>
             </div>
-            <select className="border border-gray-300 rounded p-2 text-sm bg-white" defaultValue={profile.profileVisibility}>
-              <option value="Public">Public</option>
-              <option value="Organization">Organization Only</option>
-              <option value="Private">Private</option>
-            </select>
+            <span className="px-3 py-1 rounded-md bg-gray-100 text-gray-700 text-sm font-medium">
+              {visibility}
+            </span>
           </div>
 
           <div className="flex justify-between items-center pb-4 border-b">
@@ -39,10 +57,9 @@ const PrivacyCenter = () => {
               <div className="font-medium text-gray-900">AI Personalization</div>
               <div className="text-sm text-gray-500">Allow AI models to use your learning data for personalized recommendations.</div>
             </div>
-            <label className="relative inline-flex items-center cursor-pointer">
-              <input type="checkbox" className="sr-only peer" defaultChecked={profile.aiPersonalizationSettings?.allowPersonalizedRecommendations} />
-              <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
-            </label>
+            <span className={`px-3 py-1 rounded-md text-sm font-medium ${aiPersonalization ? 'bg-indigo-50 text-indigo-700' : 'bg-gray-100 text-gray-600'}`}>
+              {aiPersonalization ? 'Enabled' : 'Disabled'}
+            </span>
           </div>
 
           <div className="flex justify-between items-center pb-4 border-b">
@@ -50,14 +67,13 @@ const PrivacyCenter = () => {
               <div className="font-medium text-gray-900">Marketing Communications</div>
               <div className="text-sm text-gray-500">Receive emails about new courses and offers.</div>
             </div>
-            <label className="relative inline-flex items-center cursor-pointer">
-              <input type="checkbox" className="sr-only peer" defaultChecked={profile.communicationPreferences?.emailMarketing} />
-              <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
-            </label>
+            <span className={`px-3 py-1 rounded-md text-sm font-medium ${emailMarketing ? 'bg-indigo-50 text-indigo-700' : 'bg-gray-100 text-gray-600'}`}>
+              {emailMarketing ? 'Enabled' : 'Disabled'}
+            </span>
           </div>
 
-          <div className="pt-2">
-            <button className="bg-indigo-600 text-white px-4 py-2 rounded shadow hover:bg-indigo-700 transition">Save Preferences</button>
+          <div className="pt-2 text-sm text-gray-500">
+            Self-service preference updates are not yet enabled on the server. To change these settings or request data updates, submit a request from Data Requests.
           </div>
         </div>
       </div>

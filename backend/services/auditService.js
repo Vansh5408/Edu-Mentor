@@ -8,6 +8,7 @@ class AuditService {
         this.maxBufferSize = 500;
         this.batchSize = 50;
         this.flushInterval = 5000;
+        this.isFlushing = false;
         this.timer = null;
         if (process.env.NODE_ENV !== 'test') {
             this.startBatchProcessing();
@@ -58,15 +59,23 @@ class AuditService {
     }
 
     async flushPrivacyLogs() {
-        if (this.privacyBuffer.length === 0 || mongoose.connection.readyState !== 1) return;
-        
-        const dataToInsert = [...this.privacyBuffer];
-        this.privacyBuffer = [];
-        
+        if (this.isFlushing || this.privacyBuffer.length === 0 || mongoose.connection.readyState !== 1) return;
+
+        this.isFlushing = true;
+        const dataToInsert = this.privacyBuffer.splice(0, this.privacyBuffer.length);
+
         try {
             await PrivacyAudit.insertMany(dataToInsert, { ordered: false });
         } catch (err) {
             console.error('Failed to flush privacy audit logs', err);
+            const combined = [...dataToInsert, ...this.privacyBuffer];
+            if (combined.length > this.maxBufferSize) {
+                this.privacyBuffer = combined.slice(combined.length - this.maxBufferSize);
+            } else {
+                this.privacyBuffer = combined;
+            }
+        } finally {
+            this.isFlushing = false;
         }
     }
 
@@ -92,10 +101,44 @@ class AuditService {
 
         async getRecoveryAuditLogs(tenantId, limit = 100) {
         const RecoveryAudit = require('../models/RecoveryAudit');
-        return await RecoveryAudit.find({ tenantId })
-            .populate('performedBy', 'name email')
+        const Admin = require('../models/Admin/Admin');
+        const Teacher = require('../models/Teacher/Teacher');
+        const Student = require('../models/Student/Student');
+
+        const logs = await RecoveryAudit.find({ tenantId })
             .sort({ createdAt: -1 })
-            .limit(limit);
+            .limit(limit)
+            .lean();
+
+        const userIds = [...new Set(
+            logs
+                .map((log) => log.performedBy && log.performedBy.toString())
+                .filter((id) => id && mongoose.Types.ObjectId.isValid(id))
+        )];
+
+        if (userIds.length === 0) return logs;
+
+        const [admins, teachers, students] = await Promise.all([
+            Admin.find({ _id: { $in: userIds } }).select('fullName name email role').lean(),
+            Teacher.find({ _id: { $in: userIds } }).select('fullName name email role').lean(),
+            Student.find({ _id: { $in: userIds } }).select('fullName name email role').lean()
+        ]);
+
+        const userMap = new Map();
+        for (const u of [...admins, ...teachers, ...students]) {
+            userMap.set(u._id.toString(), {
+                _id: u._id,
+                name: u.name || u.fullName,
+                fullName: u.fullName || u.name,
+                email: u.email,
+                role: u.role
+            });
+        }
+
+        return logs.map((log) => ({
+            ...log,
+            performedBy: log.performedBy ? (userMap.get(log.performedBy.toString()) || log.performedBy) : null
+        }));
     }
 }
 

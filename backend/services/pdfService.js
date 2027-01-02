@@ -2,9 +2,16 @@ const fs = require('fs');
 const path = require('path');
 const PDFDocument = require('pdfkit');
 const { cloudinary, isCloudinaryConfigured } = require('../config/cloudinaryConfig');
+const AppError = require('../utils/AppError');
 const qrCodeService = require('./qrCodeService');
 
+const getFrontendUrl = () => (process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/+$/, '');
+
 const generateCertificatePDF = async (certificateData) => {
+  if (!isCloudinaryConfigured && process.env.NODE_ENV === 'production') {
+    throw new AppError('Certificate storage (Cloudinary) is not configured in production', 503);
+  }
+
   return new Promise(async (resolve, reject) => {
     try {
       const doc = new PDFDocument({
@@ -12,8 +19,10 @@ const generateCertificatePDF = async (certificateData) => {
         size: 'A4',
         margin: 50
       });
+      doc.on('error', reject);
 
       const safeCertNum = String(certificateData.certificateNumber || 'certificate').replace(/[^a-zA-Z0-9_-]/g, '_');
+      const frontendUrl = getFrontendUrl();
 
       if (isCloudinaryConfigured) {
         const uploadStream = cloudinary.uploader.upload_stream(
@@ -76,10 +85,10 @@ const generateCertificatePDF = async (certificateData) => {
 
       
       doc.text(`Certificate No: ${certificateData.certificateNumber}`, doc.page.width - 250, 420, { align: 'right' });
-      doc.text(`Verify at: ${process.env.FRONTEND_URL || 'http://localhost:5173'}/verify`, doc.page.width - 250, 435, { align: 'right' });
+      doc.text(`Verify at: ${frontendUrl}/verify`, doc.page.width - 250, 435, { align: 'right' });
 
       
-      const qrDataUri = await qrCodeService.generateQRCodeBase64(`${process.env.FRONTEND_URL || 'http://localhost:5173'}/verify/${certificateData.verificationToken}`);
+      const qrDataUri = await qrCodeService.generateQRCodeBase64(`${frontendUrl}/verify/${certificateData.verificationToken}`);
       
       
       doc.image(qrDataUri, doc.page.width / 2 - 50, 400, { width: 100 });

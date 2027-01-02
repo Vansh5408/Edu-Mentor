@@ -6,8 +6,17 @@ import { Link } from 'react-router-dom';
 const DisasterRecoveryDashboard = () => {
   const { health, backups, snapshots } = useDisasterRecovery();
 
-  const activeBackups = backups?.filter(b => b.status === 'Running').length || 0;
-  const recentFailedBackups = backups?.filter(b => b.status === 'Failed' && new Date(b.createdAt) > new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)).length || 0;
+  const safeBackups = Array.isArray(backups) ? backups : [];
+  const safeSnapshots = Array.isArray(snapshots) ? snapshots : [];
+  const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+  const activeBackups = safeBackups.filter((b) => b?.status === 'Running').length;
+  const recentFailedBackups = safeBackups.filter((b) => {
+    if (b?.status !== 'Failed') return false;
+    const ts = b.createdAt || b.startedAt;
+    if (!ts) return false;
+    const time = new Date(ts).getTime();
+    return Number.isFinite(time) && time > weekAgo;
+  }).length;
 
   return (
     <div className="p-6 max-w-7xl mx-auto space-y-6">

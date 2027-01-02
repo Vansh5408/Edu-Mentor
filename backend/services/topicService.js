@@ -6,7 +6,7 @@ const AppError = require('../utils/AppError');
 
 const verifyChapterOwnership = async (chapterId, teacherId) => {
   const chapter = await Chapter.findById(chapterId).populate('courseRef');
-  if (!chapter || !chapter.courseRef || chapter.courseRef.teacherRef.toString() !== teacherId) {
+  if (!chapter || !chapter.courseRef || chapter.courseRef.teacherRef.toString() !== String(teacherId)) {
     throw new AppError('Chapter not found or unauthorized', 404);
   }
   return chapter;
@@ -30,7 +30,7 @@ const updateTopic = async (topicId, chapterId, teacherId, updateData) => {
   const topic = await Topic.findOneAndUpdate(
     { _id: topicId, chapterRef: chapterId },
     { $set: updateData },
-    { new: true, runValidators: true }
+    { returnDocument: 'after', runValidators: true }
   );
   if (!topic) throw new AppError('Topic not found', 404);
   return topic;

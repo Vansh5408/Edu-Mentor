@@ -20,10 +20,10 @@ const TeacherResultCard = ({ result }) => {
             {result.title}
           </h3>
           <p className="text-sm text-gray-500 line-clamp-1">{result.subject || 'Instructor'}</p>
-          {result.rating > 0 && (
+          {Number(result?.rating) > 0 && (
             <div className="flex items-center gap-1 text-xs text-yellow-600 mt-1 font-medium">
               <FiStar className="fill-current" />
-              <span>{result.rating.toFixed(1)}</span>
+              <span>{Number(result.rating).toFixed(1)}</span>
             </div>
           )}
         </div>

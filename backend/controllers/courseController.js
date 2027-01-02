@@ -47,7 +47,10 @@ const getCurriculumCatalog = async (req, res) => {
   }
   if (req.query.classLevel && String(req.query.classLevel).toLowerCase() !== 'all') {
     const cls = String(req.query.classLevel).replace(/^class\s*/i, '').trim();
-    classFilter.number = Number(cls);
+    const num = Number(cls);
+    if (cls !== '' && !Number.isNaN(num)) {
+      classFilter.number = num;
+    }
     subjectFilter.classLevel = cls;
     courseFilter.classLevel = cls;
     chapterFilter.classLevel = cls;
@@ -77,7 +80,11 @@ const getCurriculumCatalog = async (req, res) => {
 
 const getClasses = async (req, res) => {
   const filter = { status: 'Active' };
-  if (req.query.number) filter.number = Number(req.query.number);
+  if (req.query.number !== undefined && String(req.query.number).trim() !== '') {
+    const num = Number(req.query.number);
+    if (Number.isNaN(num)) throw new BadRequestError('Invalid class number');
+    filter.number = num;
+  }
   const classes = await ClassModel.find(filter).sort({ number: 1 }).lean();
   res.status(200).json(responseFormatter.success('Classes fetched', classes));
 };
@@ -87,7 +94,8 @@ const getSubjects = async (req, res) => {
   if (req.query.board && String(req.query.board).toLowerCase() !== 'all') {
     filter.board = String(req.query.board).toUpperCase();
   }
-  if (req.query.classRef && isValidObjectId(req.query.classRef)) {
+  if (req.query.classRef) {
+    if (!isValidObjectId(req.query.classRef)) throw new BadRequestError('Invalid classRef');
     filter.classRef = req.query.classRef;
   }
   if (req.query.classLevel && String(req.query.classLevel).toLowerCase() !== 'all') {
@@ -108,15 +116,20 @@ const createCourse = async (req, res) => {
   if (!courseData.classRef || !courseData.subjectRef) {
     throw new BadRequestError('classRef and subjectRef are required');
   }
+  if (!isValidObjectId(courseData.classRef) || !isValidObjectId(courseData.subjectRef)) {
+    throw new BadRequestError('Valid classRef and subjectRef ObjectIds are required');
+  }
 
-  // Fill denormalized board/classLevel/subject for fast compound-indexed filtering
+  // Verify classRef and subjectRef exist and fill denormalized fields
   const [cls, subj] = await Promise.all([
     ClassModel.findById(courseData.classRef).select('number').lean(),
     Subject.findById(courseData.subjectRef).select('name board').lean()
   ]);
-  if (!courseData.classLevel && cls) courseData.classLevel = String(cls.number);
-  if (!courseData.subject && subj) courseData.subject = subj.name;
-  if (!courseData.board && subj?.board) courseData.board = subj.board;
+  if (!cls) throw new NotFoundError('Referenced class not found');
+  if (!subj) throw new NotFoundError('Referenced subject not found');
+  if (!courseData.classLevel) courseData.classLevel = String(cls.number);
+  if (!courseData.subject) courseData.subject = subj.name;
+  if (!courseData.board && subj.board) courseData.board = subj.board;
 
   const course = await Course.create({ ...courseData, teacherRef: teacherId });
   res.status(201).json(responseFormatter.success('Course created successfully', course));
@@ -156,8 +169,14 @@ const getAllCourses = async (req, res) => {
     const rx = new RegExp(escapeRegex(String(search).trim()), 'i');
     filter.$or = [{ title: rx }, { description: rx }, { subject: rx }];
   }
-  if (classRef && isValidObjectId(classRef)) filter.classRef = classRef;
-  if (subjectRef && isValidObjectId(subjectRef)) filter.subjectRef = subjectRef;
+  if (classRef) {
+    if (!isValidObjectId(classRef)) throw new BadRequestError('Invalid classRef');
+    filter.classRef = classRef;
+  }
+  if (subjectRef) {
+    if (!isValidObjectId(subjectRef)) throw new BadRequestError('Invalid subjectRef');
+    filter.subjectRef = subjectRef;
+  }
   if (difficultyLevel && difficultyLevel !== 'All') filter.difficultyLevel = difficultyLevel;
 
   const pageNum = Math.max(1, Number(page) || 1);
@@ -193,7 +212,10 @@ const getCourseDetails = async (req, res) => {
     .lean();
 
   if (!course) throw new NotFoundError('Course not found');
-  if (!isTeacherOrAdmin(req) && (!course.published || course.status !== 'Published')) {
+  const isDraft = !course.published || course.status !== 'Published';
+  const ownerId = course.teacherRef?._id || course.teacherRef;
+  const isOwner = ownerId && String(ownerId) === String(getUserId(req));
+  if (isDraft && !isAdmin(req) && !isOwner) {
     throw new NotFoundError('Course not found');
   }
 
@@ -214,7 +236,7 @@ const verifyCourseWriteAccess = async (courseId, req) => {
   if (!isValidObjectId(courseId)) throw new BadRequestError('Invalid course ID');
   const course = await Course.findById(courseId);
   if (!course) throw new NotFoundError('Course not found');
-  if (!isAdmin(req) && course.teacherRef.toString() !== String(getUserId(req))) {
+  if (!isAdmin(req) && (!course.teacherRef || course.teacherRef.toString() !== String(getUserId(req)))) {
     throw new ForbiddenError('Unauthorized to modify this course');
   }
   return course;
@@ -224,6 +246,17 @@ const updateCourse = async (req, res) => {
   await verifyCourseWriteAccess(req.params.id, req);
   const updateData = pickCourseFields(req.body);
   if (req.file) updateData.thumbnail = req.file.path;
+
+  if (updateData.classRef !== undefined) {
+    if (!isValidObjectId(updateData.classRef)) throw new BadRequestError('Invalid classRef');
+    const cls = await ClassModel.findById(updateData.classRef).select('number').lean();
+    if (!cls) throw new NotFoundError('Referenced class not found');
+  }
+  if (updateData.subjectRef !== undefined) {
+    if (!isValidObjectId(updateData.subjectRef)) throw new BadRequestError('Invalid subjectRef');
+    const subj = await Subject.findById(updateData.subjectRef).select('name board').lean();
+    if (!subj) throw new NotFoundError('Referenced subject not found');
+  }
 
   const course = await Course.findByIdAndUpdate(
     req.params.id,
@@ -261,6 +294,13 @@ const createChapter = async (req, res) => {
 
 const getChaptersForCourse = async (req, res) => {
   if (!isValidObjectId(req.params.courseId)) throw new BadRequestError('Invalid courseId');
+  const course = await Course.findById(req.params.courseId).select('published status teacherRef').lean();
+  if (!course) throw new NotFoundError('Course not found');
+  const isDraft = !course.published || course.status !== 'Published';
+  const isOwner = course.teacherRef && String(course.teacherRef) === String(getUserId(req));
+  if (isDraft && !isAdmin(req) && !isOwner) {
+    throw new NotFoundError('Course not found');
+  }
   const chapters = await Chapter.find({ courseRef: req.params.courseId })
     .populate('topics', 'title sequenceNumber')
     .sort({ sequenceNumber: 1 })
@@ -306,7 +346,7 @@ const verifyChapterWriteAccess = async (chapterId, req) => {
   if (!isValidObjectId(chapterId)) throw new BadRequestError('Invalid chapterId');
   const chapter = await Chapter.findById(chapterId).populate('courseRef');
   if (!chapter || !chapter.courseRef) throw new NotFoundError('Chapter not found');
-  if (!isAdmin(req) && chapter.courseRef.teacherRef.toString() !== String(getUserId(req))) {
+  if (!isAdmin(req) && (!chapter.courseRef.teacherRef || chapter.courseRef.teacherRef.toString() !== String(getUserId(req)))) {
     throw new ForbiddenError('Unauthorized to modify this chapter');
   }
   return chapter;

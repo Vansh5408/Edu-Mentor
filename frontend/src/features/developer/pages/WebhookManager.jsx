@@ -2,9 +2,13 @@ import React, { useEffect, useState } from 'react';
 import { useIntegration } from '../../../context/IntegrationContext';
 
 const WebhookManager = () => {
-    const { webhooks, fetchWebhooks, createWebhook, loading } = useIntegration();
+    const { webhooks, fetchWebhooks, createWebhook, loading, error } = useIntegration();
     const [isCreating, setIsCreating] = useState(false);
+    const [saving, setSaving] = useState(false);
+    const [actionError, setActionError] = useState('');
     const [newHook, setNewHook] = useState({ name: '', targetUrl: '', event: 'user.created' });
+
+    const safeWebhooks = Array.isArray(webhooks) ? webhooks : [];
 
     useEffect(() => {
         fetchWebhooks();
@@ -12,12 +16,16 @@ const WebhookManager = () => {
 
     const handleCreate = async (e) => {
         e.preventDefault();
+        setActionError('');
+        setSaving(true);
         try {
             await createWebhook({ ...newHook, events: [newHook.event] });
             setIsCreating(false);
             setNewHook({ name: '', targetUrl: '', event: 'user.created' });
-        } catch(e) {
-            alert('Failed to create webhook');
+        } catch (err) {
+            setActionError(err?.response?.data?.message || err?.message || 'Failed to create webhook.');
+        } finally {
+            setSaving(false);
         }
     };
 
@@ -31,6 +39,12 @@ const WebhookManager = () => {
                     {isCreating ? 'Cancel' : '+ New Webhook'}
                 </button>
             </div>
+
+            {(actionError || error) && (
+                <div className="px-4 py-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm">
+                    {actionError || error}
+                </div>
+            )}
 
             {isCreating && (
                 <div className="bg-white p-6 rounded-lg shadow-sm border border-indigo-100 mb-6">
@@ -52,31 +66,42 @@ const WebhookManager = () => {
                                 <option value="payment.completed">Payment Completed</option>
                             </select>
                         </div>
-                        <button type="submit" className="px-4 py-2 bg-indigo-600 text-white rounded font-bold">Save Webhook</button>
+                        <button type="submit" disabled={saving} className="px-4 py-2 bg-indigo-600 text-white rounded font-bold disabled:opacity-60">
+                            {saving ? 'Saving...' : 'Save Webhook'}
+                        </button>
                     </form>
                 </div>
             )}
 
             <div className="space-y-4">
-                {webhooks.map(hook => (
-                    <div key={hook._id} className="bg-white p-4 rounded-lg shadow flex justify-between items-center">
-                        <div>
-                            <h3 className="font-bold text-lg">{hook.name}</h3>
-                            <p className="text-sm text-gray-500 font-mono">{hook.targetUrl}</p>
-                            <div className="mt-2 flex gap-2">
-                                {hook.events.map(ev => (
-                                    <span key={ev} className="text-xs bg-gray-100 text-gray-700 px-2 py-1 rounded">{ev}</span>
-                                ))}
+                {safeWebhooks.length === 0 ? (
+                    <div className="bg-white p-6 rounded-lg shadow text-center text-gray-500">No webhooks configured yet.</div>
+                ) : (
+                    safeWebhooks.map((hook, idx) => {
+                        const events = Array.isArray(hook.events) ? hook.events : [];
+                        return (
+                            <div key={hook._id || idx} className="bg-white p-4 rounded-lg shadow flex justify-between items-center">
+                                <div>
+                                    <h3 className="font-bold text-lg">{hook.name}</h3>
+                                    <p className="text-sm text-gray-500 font-mono">{hook.targetUrl}</p>
+                                    <div className="mt-2 flex flex-wrap gap-2">
+                                        {events.map(ev => (
+                                            <span key={ev} className="text-xs bg-gray-100 text-gray-700 px-2 py-1 rounded">{ev}</span>
+                                        ))}
+                                    </div>
+                                </div>
+                                <div className="text-right">
+                                    <p className="text-xs text-gray-400 mb-2">
+                                        Secret: <span className="font-mono text-gray-800 bg-gray-100 px-1">{hook.secret ? '••••••••' : '—'}</span>
+                                    </p>
+                                    <span className={`px-2 py-1 text-xs rounded-full ${hook.isActive ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
+                                        {hook.isActive ? 'Active' : 'Inactive'}
+                                    </span>
+                                </div>
                             </div>
-                        </div>
-                        <div className="text-right">
-                            <p className="text-xs text-gray-400 mb-2">Secret: <span className="font-mono text-gray-800 bg-gray-100 px-1">{hook.secret.substring(0,8)}...</span></p>
-                            <span className={`px-2 py-1 text-xs rounded-full ${hook.isActive ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
-                                {hook.isActive ? 'Active' : 'Inactive'}
-                            </span>
-                        </div>
-                    </div>
-                ))}
+                        );
+                    })
+                )}
             </div>
         </div>
     );

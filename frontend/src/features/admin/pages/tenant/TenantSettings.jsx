@@ -1,15 +1,23 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useTenant } from '../../../../context/TenantContext';
 import api from "../../../../services/apiClient";
 
 const TenantSettings = () => {
-  const { tenant, settings, refreshTenant } = useTenant();
+  const { settings, refreshTenant } = useTenant();
   const [formData, setFormData] = useState({
       brandName: '',
       language: 'en',
       timezone: 'UTC'
   });
   const [status, setStatus] = useState('');
+  const [errorMessage, setErrorMessage] = useState('');
+  const timeoutRef = useRef(null);
+
+  useEffect(() => {
+      return () => {
+          if (timeoutRef.current) clearTimeout(timeoutRef.current);
+      };
+  }, []);
 
   useEffect(() => {
       if (settings) {
@@ -23,14 +31,17 @@ const TenantSettings = () => {
 
   const handleSubmit = async (e) => {
       e.preventDefault();
+      if (timeoutRef.current) clearTimeout(timeoutRef.current);
+      setErrorMessage('');
       try {
           setStatus('saving');
           await api.put('/tenant/settings', formData);
           await refreshTenant();
           setStatus('saved');
-          setTimeout(() => setStatus(''), 3000);
+          timeoutRef.current = setTimeout(() => setStatus(''), 3000);
       } catch (err) {
           setStatus('error');
+          setErrorMessage(err.response?.data?.message || err.message || 'Failed to save settings.');
       }
   };
 
@@ -83,7 +94,7 @@ const TenantSettings = () => {
           </button>
           
           {status === 'saved' && <p className="text-green-600 text-sm mt-2">Settings saved successfully!</p>}
-          {status === 'error' && <p className="text-red-600 text-sm mt-2">Failed to save settings.</p>}
+          {status === 'error' && <p className="text-red-600 text-sm mt-2">{errorMessage || 'Failed to save settings.'}</p>}
       </form>
     </div>
   );

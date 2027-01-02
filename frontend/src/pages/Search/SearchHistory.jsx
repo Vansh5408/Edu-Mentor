@@ -4,13 +4,12 @@ import { FiClock, FiTrash2, FiSearch } from 'react-icons/fi';
 import { useNavigate } from 'react-router-dom';
 
 const SearchHistory = () => {
-  const { searchHistory, clearHistory, performSearch, setQuery } = useSearch();
+  const { searchHistory, clearHistory } = useSearch();
   const navigate = useNavigate();
+  const safeHistory = Array.isArray(searchHistory) ? searchHistory : [];
 
   const handleHistoryClick = (query) => {
-    setQuery(query);
-    performSearch(query);
-    navigate(`/student/search?q=${encodeURIComponent(query)}`);
+    navigate(`/student/search?q=${encodeURIComponent(query || '')}`);
   };
 
   return (
@@ -25,7 +24,7 @@ const SearchHistory = () => {
             </div>
           </div>
           
-          {searchHistory.length > 0 && (
+          {safeHistory.length > 0 && (
             <button 
               onClick={() => clearHistory()}
               className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-red-600 bg-red-50 hover:bg-red-100 rounded-lg transition-colors"
@@ -37,9 +36,9 @@ const SearchHistory = () => {
         </div>
 
         <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 overflow-hidden">
-          {searchHistory.length > 0 ? (
+          {safeHistory.length > 0 ? (
             <ul className="divide-y divide-gray-100 dark:divide-gray-700">
-              {searchHistory.map((item) => (
+              {safeHistory.map((item) => (
                 <li key={item._id} className="group hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors">
                   <div className="flex items-center justify-between p-4 sm:p-6">
                     <button 

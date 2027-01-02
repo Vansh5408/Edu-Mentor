@@ -14,7 +14,7 @@ class AdminRepository {
   }
 
   async updateById(id, data) {
-    return await Admin.findByIdAndUpdate(id, data, { new: true });
+    return await Admin.findByIdAndUpdate(id, data, { returnDocument: 'after' });
   }
 }
 

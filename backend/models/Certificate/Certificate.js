@@ -3,7 +3,7 @@ const mongoose = require('mongoose');
 const certificateSchema = new mongoose.Schema({
   certificateNumber: { type: String, required: true, unique: true },
   
-  studentRef: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  studentRef: { type: mongoose.Schema.Types.ObjectId, ref: 'Student', required: true },
   courseRef: { type: mongoose.Schema.Types.ObjectId, ref: 'Course', required: true },
   issuedByRef: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, 
   

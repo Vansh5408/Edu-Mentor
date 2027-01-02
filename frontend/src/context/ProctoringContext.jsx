@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
 import { io } from 'socket.io-client';
 import api, { SOCKET_BASE_URL } from "../services/apiClient";
 
@@ -12,110 +12,121 @@ export const useProctoring = () => {
 
 export const ProctoringProvider = ({ children }) => {
   const [session, setSession] = useState(null);
-  const [config, setConfig] = useState(null);
+  const [config] = useState(null);
   const [warnings, setWarnings] = useState([]);
-  const [status, setStatus] = useState('idle'); 
+  const [status, setStatus] = useState('idle');
   const socketRef = useRef(null);
+  const sessionRef = useRef(null);
 
-  
   useEffect(() => {
-    if (session && !socketRef.current) {
-       const token = localStorage.getItem('accessToken');
-       
-       socketRef.current = io(`${SOCKET_BASE_URL}/proctoring`, {
-           auth: { token },
-           transports: ['websocket', 'polling'],
-           reconnectionAttempts: 3
-       });
-
-       socketRef.current.on('connect', () => {
-           socketRef.current.emit('join_session', session._id);
-       });
-
-       socketRef.current.on('warning', (msg) => {
-           setWarnings(prev => [...prev, msg]);
-       });
-
-       
-       const hbInterval = setInterval(() => {
-           recordEvent('heartbeat', { battery: navigator.getBattery ? 'supported' : 'unsupported' });
-       }, 30000); 
-
-       return () => {
-           clearInterval(hbInterval);
-           socketRef.current?.disconnect();
-           socketRef.current = null;
-       };
-    }
+    sessionRef.current = session;
   }, [session]);
 
-  
+  const recordEvent = useCallback(async (eventType, metadata = {}) => {
+    const activeSession = sessionRef.current;
+    if (!activeSession) return;
+    try {
+      if (socketRef.current && socketRef.current.connected) {
+        socketRef.current.emit('proctor_event', {
+          eventType,
+          metadata,
+          examId: activeSession.examId,
+        });
+      } else {
+        await api.post('/proctoring/events', {
+          sessionId: activeSession._id,
+          eventType,
+          metadata,
+        });
+      }
+    } catch (e) {
+      console.error('Failed to log event', e);
+    }
+  }, []);
+
   useEffect(() => {
-     if (session && status === 'active') {
-         const handleVisibilityChange = () => {
-             if (document.visibilityState === 'hidden') {
-                 recordEvent('tab_switch', { state: 'hidden' });
-             } else {
-                 recordEvent('window_focus', { state: 'visible' });
-             }
-         };
+    if (session && !socketRef.current) {
+      const token = localStorage.getItem('accessToken');
 
-         const handleBlur = () => recordEvent('window_blur');
-         const handleFocus = () => recordEvent('window_focus');
+      const socket = io(`${SOCKET_BASE_URL}/proctoring`, {
+        auth: { token },
+        withCredentials: true,
+        transports: ['websocket', 'polling'],
+        reconnectionAttempts: 3,
+      });
+      socketRef.current = socket;
 
-         document.addEventListener('visibilitychange', handleVisibilityChange);
-         window.addEventListener('blur', handleBlur);
-         window.addEventListener('focus', handleFocus);
+      socket.on('connect', () => {
+        if (sessionRef.current?._id) {
+          socket.emit('join_session', sessionRef.current._id);
+        }
+      });
 
-         return () => {
-             document.removeEventListener('visibilitychange', handleVisibilityChange);
-             window.removeEventListener('blur', handleBlur);
-             window.removeEventListener('focus', handleFocus);
-         };
-     }
-  }, [session, status]);
+      socket.on('warning', (msg) => {
+        setWarnings((prev) => [...prev, msg]);
+      });
+
+      const hbInterval = setInterval(() => {
+        recordEvent('heartbeat', { battery: navigator.getBattery ? 'supported' : 'unsupported' });
+      }, 30000);
+
+      return () => {
+        clearInterval(hbInterval);
+        socket.disconnect();
+        socketRef.current = null;
+      };
+    }
+  }, [session, recordEvent]);
+
+  useEffect(() => {
+    if (session && status === 'active') {
+      const handleVisibilityChange = () => {
+        if (document.visibilityState === 'hidden') {
+          recordEvent('tab_switch', { state: 'hidden' });
+        } else {
+          recordEvent('window_focus', { state: 'visible' });
+        }
+      };
+
+      const handleBlur = () => recordEvent('window_blur');
+      const handleFocus = () => recordEvent('window_focus');
+
+      document.addEventListener('visibilitychange', handleVisibilityChange);
+      window.addEventListener('blur', handleBlur);
+      window.addEventListener('focus', handleFocus);
+
+      return () => {
+        document.removeEventListener('visibilitychange', handleVisibilityChange);
+        window.removeEventListener('blur', handleBlur);
+        window.removeEventListener('focus', handleFocus);
+      };
+    }
+  }, [session, status, recordEvent]);
 
   const startSession = async (examId, attemptId, permissions) => {
-      try {
-          const res = await api.post('/proctoring/session/start', {
-              examId,
-              attemptId,
-              permissions,
-              deviceInfo: {
-                  browser: navigator.userAgent,
-                  screenResolution: `${window.innerWidth}x${window.innerHeight}`
-              }
-          });
-          setSession(res.data.data);
-          setStatus('active');
-          return res.data.data;
-      } catch (err) {
-          throw err;
-      }
-  };
-
-  const recordEvent = async (eventType, metadata = {}) => {
-      if (!session) return;
-      try {
-          
-          if (socketRef.current && socketRef.current.connected) {
-              socketRef.current.emit('proctor_event', { eventType, metadata, examId: session.examId });
-          } else {
-              
-              await api.post('/proctoring/events', { sessionId: session._id, eventType, metadata });
-          }
-      } catch (e) {
-          console.error('Failed to log event', e);
-      }
+    const res = await api.post('/proctoring/session/start', {
+      examId,
+      attemptId,
+      permissions,
+      deviceInfo: {
+        browser: navigator.userAgent,
+        screenResolution: `${window.innerWidth}x${window.innerHeight}`,
+      },
+    });
+    const sessionData = res?.data?.data ?? null;
+    sessionRef.current = sessionData;
+    setSession(sessionData);
+    setStatus('active');
+    return sessionData;
   };
 
   const value = {
-      session,
-      config,
-      warnings,
-      status,
-      startSession,
-      recordEvent
+    session,
+    config,
+    warnings,
+    status,
+    startSession,
+    recordEvent,
   };
 
   return <ProctoringContext.Provider value={value}>{children}</ProctoringContext.Provider>;

@@ -4,16 +4,16 @@ import { useLearning } from '../contexts/LearningContext';
 import Breadcrumb from '../components/Breadcrumb';
 import SubjectCard from '../components/SubjectCard';
 import LoadingState from '../components/LoadingState';
-import { FiBookOpen, FiGlobe, FiFeather, FiPenTool, FiMonitor } from 'react-icons/fi';
+import { FiBookOpen, FiGlobe, FiPenTool, FiMonitor } from 'react-icons/fi';
 import { FaFlask, FaCalculator } from 'react-icons/fa';
 
-const mockSubjects = [
-  { id: 'math', name: 'Mathematics', chapters: 15, courses: 4, progress: 65, icon: <FaCalculator /> },
-  { id: 'sci', name: 'Science', chapters: 12, courses: 3, progress: 40, icon: <FaFlask /> },
-  { id: 'eng', name: 'English', chapters: 20, courses: 2, progress: 90, icon: <FiBookOpen /> },
-  { id: 'sst', name: 'Social Science', chapters: 18, courses: 2, progress: 10, icon: <FiGlobe /> },
-  { id: 'hin', name: 'Hindi', chapters: 10, courses: 1, progress: 0, icon: <FiPenTool /> },
-  { id: 'comp', name: 'Computer', chapters: 8, courses: 2, progress: 0, icon: <FiMonitor /> },
+const subjectsList = [
+  { id: 'Mathematics', name: 'Mathematics', chapters: 15, courses: 4, progress: 65, icon: <FaCalculator /> },
+  { id: 'Science', name: 'Science', chapters: 12, courses: 3, progress: 40, icon: <FaFlask /> },
+  { id: 'English', name: 'English', chapters: 20, courses: 2, progress: 90, icon: <FiBookOpen /> },
+  { id: 'Social Science', name: 'Social Science', chapters: 18, courses: 2, progress: 10, icon: <FiGlobe /> },
+  { id: 'Hindi', name: 'Hindi', chapters: 10, courses: 1, progress: 0, icon: <FiPenTool /> },
+  { id: 'Computer Science', name: 'Computer Science', chapters: 8, courses: 2, progress: 0, icon: <FiMonitor /> },
 ];
 
 const SubjectSelectionPage = () => {
@@ -33,9 +33,9 @@ const SubjectSelectionPage = () => {
     return () => clearTimeout(timer);
   }, [classId, selectedClass, setSelectedClass, setSelectedSubject]);
 
-  const handleSubjectSelect = (subjectId) => {
-    setSelectedSubject(subjectId);
-    navigate(`/student/courses/${classId}/${subjectId}`);
+  const handleSubjectSelect = (subjectName) => {
+    setSelectedSubject(subjectName);
+    navigate(`/student/courses/${classId}/${encodeURIComponent(subjectName)}`);
   };
 
   if (loading) return <LoadingState message="Loading subjects..." />;
@@ -53,7 +53,7 @@ const SubjectSelectionPage = () => {
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-        {mockSubjects.map(sub => (
+        {subjectsList.map(sub => (
           <SubjectCard
             key={sub.id}
             subjectName={sub.name}
@@ -61,7 +61,7 @@ const SubjectSelectionPage = () => {
             chapterCount={sub.chapters}
             courseCount={sub.courses}
             progress={sub.progress}
-            onClick={() => handleSubjectSelect(sub.id)}
+            onClick={() => handleSubjectSelect(sub.name)}
           />
         ))}
       </div>

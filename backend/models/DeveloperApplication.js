@@ -8,7 +8,7 @@ const developerApplicationSchema = new mongoose.Schema({
   tenantId: { type: mongoose.Schema.Types.ObjectId, ref: 'Tenant' },
   
   clientId: { type: String, required: true, unique: true },
-  clientSecret: { type: String, required: true },
+  clientSecret: { type: String, required: true, select: false },
   
   redirectUris: [String],
   

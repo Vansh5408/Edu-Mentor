@@ -8,11 +8,11 @@ const searchHistorySchema = new mongoose.Schema({
     isVoiceQuery: { type: Boolean, default: false }
   }],
   clickedItems: [{
-    docId: { type: mongoose.Schema.Types.ObjectId, ref: 'SearchIndex' },
+    docId: { type: mongoose.Schema.Types.ObjectId, ref: 'IntelligentSearchIndex' },
     clickedAt: { type: Date, default: Date.now }
   }]
 }, { timestamps: true });
 
 searchHistorySchema.index({ userId: 1 });
 
-module.exports = mongoose.models.SearchHistory || mongoose.model('SearchHistory', searchHistorySchema);
+module.exports = mongoose.models.IntelligentSearchHistory || mongoose.model('IntelligentSearchHistory', searchHistorySchema);

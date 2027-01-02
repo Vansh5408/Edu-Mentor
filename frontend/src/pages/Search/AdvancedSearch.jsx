@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { FiSearch, FiSliders } from 'react-icons/fi';
 
 const AdvancedSearch = () => {
-  const { setQuery, setFilters, performSearch } = useSearch();
+  const { setFilters } = useSearch();
   const navigate = useNavigate();
 
   const [localQuery, setLocalQuery] = useState('');
@@ -22,13 +22,10 @@ const AdvancedSearch = () => {
 
   const handleSearch = (e) => {
     e.preventDefault();
-    // Clean empty filters
     const cleanFilters = Object.fromEntries(Object.entries(localFilters).filter(([_, v]) => v !== '' && v !== 0));
-    
-    setQuery(localQuery);
+
     setFilters(cleanFilters);
-    performSearch(localQuery, cleanFilters);
-    navigate(`/student/search?q=${encodeURIComponent(localQuery)}`);
+    navigate(`/student/search?q=${encodeURIComponent(localQuery.trim())}`);
   };
 
   return (

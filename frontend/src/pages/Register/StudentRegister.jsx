@@ -18,11 +18,14 @@ const StudentRegister = () => {
     setIsLoading(true);
     setErrorMsg('');
     try {
-      await authService.registerStudent({
-        ...data,
-        fullName: data.fullName.trim(),
-        email: data.email.trim(),
-      });
+      const payload = Object.fromEntries(
+        Object.entries({
+          fullName: data.fullName.trim(),
+          email: data.email.trim(),
+          password: data.password,
+        }).filter(([, value]) => value !== '' && value !== undefined && value !== null)
+      );
+      await authService.registerStudent(payload);
       setSuccess(true);
     } catch (err) {
       setErrorMsg(extractApiError(err, 'Registration failed. Please try again.'));
@@ -122,12 +125,12 @@ const StudentRegister = () => {
                   label="Password"
                   type={showPassword ? 'text' : 'password'}
                   autoComplete="new-password"
-                  placeholder="Min 8 chars, A-z, 0-9 & symbol"
+                  placeholder="Min 8 chars, A-z, 0-9 & special char"
                   {...register('password', {
                     required: 'Password is required',
                     pattern: {
-                      value: /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{8,}$/,
-                      message: 'Must contain 8+ chars, 1 uppercase, 1 lowercase, 1 number & 1 special char (@$!%*?&)',
+                      value: /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z\d]).{8,128}$/,
+                      message: 'Must be 8–128 chars with 1 uppercase, 1 lowercase, 1 number & 1 special character',
                     },
                   })}
                   error={errors.password}

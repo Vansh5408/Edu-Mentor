@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useCallback } from 'react';
 import api from "../services/apiClient";
+import { extractApiError } from "../utils/roleUtils";
 
 const GamificationContext = createContext(null);
 
@@ -15,7 +16,7 @@ export const GamificationProvider = ({ children }) => {
   const [badges, setBadges] = useState([]);
   const [leaderboard, setLeaderboard] = useState([]);
   const [rewards, setRewards] = useState([]);
-  
+
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
@@ -25,38 +26,37 @@ export const GamificationProvider = ({ children }) => {
       const res = await api.get('/gamification/profile');
       setProfile(res?.data?.data?.profile ?? null);
       setStreak(res?.data?.data?.streak ?? null);
-    } catch (err) { setError(err.message); }
+    } catch (err) { setError(extractApiError(err, 'Failed to fetch gamification profile')); }
     finally { setLoading(false); }
   }, []);
 
   const fetchBadges = useCallback(async () => {
     try {
       const res = await api.get('/gamification/badges');
-      setBadges(res.data.data);
-    } catch (err) { setError(err.message); }
+      setBadges(Array.isArray(res?.data?.data) ? res.data.data : []);
+    } catch (err) { setError(extractApiError(err, 'Failed to fetch badges')); }
   }, []);
 
   const fetchLeaderboard = useCallback(async (type = 'global') => {
     try {
-      const res = await api.get(`/gamification/leaderboard?type=${type}`);
-      setLeaderboard(res.data.data);
-    } catch (err) { setError(err.message); }
+      const res = await api.get('/gamification/leaderboard', { params: { type } });
+      setLeaderboard(Array.isArray(res?.data?.data) ? res.data.data : []);
+    } catch (err) { setError(extractApiError(err, 'Failed to fetch leaderboard')); }
   }, []);
 
   const fetchRewards = useCallback(async () => {
     try {
       const res = await api.get('/gamification/rewards');
-      setRewards(res.data.data);
-    } catch (err) { setError(err.message); }
+      setRewards(Array.isArray(res?.data?.data) ? res.data.data : []);
+    } catch (err) { setError(extractApiError(err, 'Failed to fetch rewards')); }
   }, []);
 
   const redeemReward = async (rewardId) => {
     try {
       const res = await api.post('/gamification/rewards/redeem', { rewardId });
-      
       await fetchProfile();
       return res.data;
-    } catch (err) { setError(err.message); throw err; }
+    } catch (err) { setError(extractApiError(err, 'Failed to redeem reward')); throw err; }
   };
 
   const simulateXPEvent = async (actionType) => {
@@ -64,7 +64,7 @@ export const GamificationProvider = ({ children }) => {
       const res = await api.post('/gamification/xp', { actionType });
       await fetchProfile();
       return res.data;
-    } catch (err) { setError(err.message); throw err; }
+    } catch (err) { setError(extractApiError(err, 'Failed to trigger XP event')); throw err; }
   };
 
   const value = {

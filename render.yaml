@@ -1,0 +1,52 @@
+# Render Blueprint for the EduMentor backend API.
+# Note: Do NOT commit real secrets here. Set all `sync: false` values in the Render dashboard.
+# Recommended FRONTEND_URL value: https://edu-mentor-sigma.vercel.app (no trailing slash).
+# Node.js >= 20.19.0 is pinned via NODE_VERSION below.
+
+services:
+  - type: web
+    name: edu-mentor
+    runtime: node
+    rootDir: backend
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: AI_PROVIDER
+        value: groq
+      - key: NODE_VERSION
+        value: "20.19.0"
+      - key: DEFAULT_TENANT_SLUG
+        value: default
+      - key: MONGODB_URI
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: JWT_REFRESH_SECRET
+        sync: false
+      - key: FRONTEND_URL
+        sync: false
+      - key: BACKEND_URL
+        sync: false
+      - key: AUTO_VERIFY_EMAIL
+        sync: false
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: SENTRY_DSN
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: MOCK_WEBHOOK_SECRET
+        sync: false

@@ -1,11 +1,21 @@
 import React, { useEffect, useState } from 'react';
 import { useSupport } from '../../../context/SupportContext';
 
+const formatDate = (value) => {
+    if (!value) return '—';
+    const dt = new Date(value);
+    return Number.isNaN(dt.getTime()) ? '—' : dt.toLocaleDateString();
+};
+
 const SupportCenter = () => {
     const { tickets, fetchTickets, createTicket } = useSupport();
     const [isCreating, setIsCreating] = useState(false);
     const [subject, setSubject] = useState('');
     const [description, setDescription] = useState('');
+    const [submitting, setSubmitting] = useState(false);
+    const [feedback, setFeedback] = useState({ type: '', text: '' });
+
+    const safeTickets = Array.isArray(tickets) ? tickets : [];
 
     useEffect(() => {
         fetchTickets();
@@ -13,11 +23,22 @@ const SupportCenter = () => {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
-        await createTicket({ subject, description });
-        setIsCreating(false);
-        setSubject('');
-        setDescription('');
-        alert('Ticket submitted successfully! The AI Support Assistant is reviewing it.');
+        setSubmitting(true);
+        setFeedback({ type: '', text: '' });
+        try {
+            await createTicket({ subject, description });
+            setIsCreating(false);
+            setSubject('');
+            setDescription('');
+            setFeedback({ type: 'success', text: 'Ticket submitted successfully. The AI Support Assistant is reviewing it.' });
+        } catch (err) {
+            setFeedback({
+                type: 'error',
+                text: err?.response?.data?.message || err?.message || 'Failed to submit support ticket.',
+            });
+        } finally {
+            setSubmitting(false);
+        }
     };
 
     return (
@@ -34,6 +55,16 @@ const SupportCenter = () => {
                     {isCreating ? 'Cancel' : '+ Create Ticket'}
                 </button>
             </div>
+
+            {feedback.text && (
+                <div className={`px-4 py-3 rounded-xl text-sm font-medium border ${
+                    feedback.type === 'success'
+                        ? 'bg-green-50 border-green-200 text-green-700'
+                        : 'bg-red-50 border-red-200 text-red-700'
+                }`}>
+                    {feedback.text}
+                </div>
+            )}
 
             {isCreating && (
                 <div className="bg-white rounded-2xl shadow-sm border border-gray-200 p-6 animate-fade-in">
@@ -64,7 +95,9 @@ const SupportCenter = () => {
                                 <strong>Note:</strong> Our AI Assistant will analyze your request and may provide an instant solution!
                             </p>
                         </div>
-                        <button type="submit" className="bg-indigo-600 text-white px-6 py-2 rounded-lg font-bold">Submit Ticket</button>
+                        <button type="submit" disabled={submitting} className="bg-indigo-600 text-white px-6 py-2 rounded-lg font-bold disabled:opacity-50">
+                            {submitting ? 'Submitting...' : 'Submit Ticket'}
+                        </button>
                     </form>
                 </div>
             )}
@@ -74,14 +107,14 @@ const SupportCenter = () => {
                     <h2 className="font-bold text-gray-800">Your Tickets</h2>
                 </div>
                 
-                {tickets.length === 0 ? (
+                {safeTickets.length === 0 ? (
                     <div className="p-10 text-center text-gray-500">
                         You don't have any open tickets.
                     </div>
                 ) : (
                     <div className="divide-y divide-gray-100">
-                        {tickets.map(ticket => (
-                            <div key={ticket._id} className="p-6 hover:bg-gray-50 transition cursor-pointer">
+                        {safeTickets.map(ticket => (
+                            <div key={ticket._id} className="p-6 hover:bg-gray-50 transition">
                                 <div className="flex justify-between items-start mb-2">
                                     <div className="flex space-x-3 items-center">
                                         <span className={`px-2 py-0.5 rounded text-xs font-bold uppercase ${
@@ -93,7 +126,7 @@ const SupportCenter = () => {
                                         </span>
                                         <span className="text-xs text-gray-500 font-semibold">{ticket.category}</span>
                                     </div>
-                                    <span className="text-xs text-gray-400">{new Date(ticket.createdAt).toLocaleDateString()}</span>
+                                    <span className="text-xs text-gray-400">{formatDate(ticket.createdAt)}</span>
                                 </div>
                                 <h3 className="font-bold text-gray-900">{ticket.subject}</h3>
                                 <p className="text-sm text-gray-500 mt-1 truncate">{ticket.description}</p>

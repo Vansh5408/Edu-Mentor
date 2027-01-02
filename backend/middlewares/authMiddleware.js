@@ -22,7 +22,9 @@ const ROLE_MODELS = {
   Student,
   Teacher,
   Admin,
-  Parent
+  Parent,
+  SuperAdmin: Admin,
+  'Institute Owner': Admin
 };
 
 const getJwtSecret = () => {
@@ -103,11 +105,16 @@ const verifyRefreshToken = (token) => {
   return decoded;
 };
 
-const baseCookieOptions = () => ({
-  httpOnly: true,
-  secure: process.env.NODE_ENV === 'production',
-  sameSite: 'strict'
-});
+const baseCookieOptions = () => {
+  const isProd = process.env.NODE_ENV === 'production';
+  const isTest = process.env.NODE_ENV === 'test';
+  return {
+    httpOnly: true,
+    secure: isProd,
+    sameSite: isProd ? 'none' : isTest ? 'strict' : 'lax',
+    path: '/'
+  };
+};
 
 const getAccessCookieOptions = () => ({
   ...baseCookieOptions(),
@@ -205,6 +212,65 @@ authMiddleware.hashToken = hashToken;
 authMiddleware.getAccessCookieOptions = getAccessCookieOptions;
 authMiddleware.getRefreshCookieOptions = getRefreshCookieOptions;
 authMiddleware.getClearCookieOptions = getClearCookieOptions;
+const parseCookieHeader = (cookieHeader, name) => {
+  if (typeof cookieHeader !== 'string' || !cookieHeader) return null;
+  const pairs = cookieHeader.split(';');
+  for (const pair of pairs) {
+    const idx = pair.indexOf('=');
+    if (idx === -1) continue;
+    const key = pair.slice(0, idx).trim();
+    if (key === name) {
+      const value = pair.slice(idx + 1).trim();
+      try {
+        return decodeURIComponent(value);
+      } catch (_err) {
+        return value;
+      }
+    }
+  }
+  return null;
+};
+
+const extractSocketToken = (socket) => {
+  const handshake = socket && socket.handshake;
+  if (handshake && handshake.auth && handshake.auth.token) {
+    return handshake.auth.token;
+  }
+  const cookieHeader = handshake && handshake.headers && handshake.headers.cookie;
+  return parseCookieHeader(cookieHeader, 'accessToken');
+};
+
+const authenticateSocketUser = async (socket) => {
+  const token = extractSocketToken(socket);
+  if (!token) {
+    throw new Error('Authentication error');
+  }
+
+  const decoded = verifyAccessToken(token);
+  const userId = decoded.id || decoded._id || decoded.userId;
+  const canonicalRole = normalizeRole(decoded.role);
+  const Model = ROLE_MODELS[canonicalRole];
+
+  if (!userId || !mongoose.Types.ObjectId.isValid(userId) || !Model) {
+    throw new Error('Authentication error');
+  }
+
+  if (mongoose.connection.readyState === 1) {
+    const user = await Model.findById(userId).select('role status').lean();
+    if (!user || user.status !== 'Active') {
+      throw new Error('Authentication error');
+    }
+  }
+
+  return {
+    ...decoded,
+    id: String(userId),
+    role: String(canonicalRole || decoded.role || '').toLowerCase()
+  };
+};
+
+authMiddleware.extractSocketToken = extractSocketToken;
+authMiddleware.authenticateSocketUser = authenticateSocketUser;
 authMiddleware.getJwtSecret = getJwtSecret;
 authMiddleware.getRefreshSecret = getRefreshSecret;
 

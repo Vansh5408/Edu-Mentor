@@ -2,23 +2,42 @@ import React, { useState } from 'react';
 import { FiCreditCard, FiLock, FiLoader } from 'react-icons/fi';
 import { createPayment } from '../../services/Payment/paymentService';
 
+const isSafeCheckoutUrl = (url) => {
+  if (typeof url !== 'string' || !url.trim()) return false;
+  const trimmed = url.trim();
+  if (trimmed.startsWith('/')) return !trimmed.startsWith('//');
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+};
+
 const CheckoutForm = ({ order, onSuccess, onError }) => {
   const [loading, setLoading] = useState(false);
 
   const handlePayment = async () => {
+    if (!order?._id) {
+      onError?.('Invalid order details.');
+      return;
+    }
     setLoading(true);
     try {
       const session = await createPayment(order._id, 'mock');
-      
-      
-      
-      
-      window.location.href = session.checkoutUrl;
-      
-      
-      
+      const checkoutUrl = session?.checkoutUrl || session?.data?.checkoutUrl;
+      if (isSafeCheckoutUrl(checkoutUrl)) {
+        window.location.assign(checkoutUrl);
+        return;
+      }
+      if (session?.status === 'Success' || session?.success) {
+        onSuccess?.(session);
+        setLoading(false);
+        return;
+      }
+      throw new Error('Payment checkout session is not configured or unavailable.');
     } catch (err) {
-      onError(err.response?.data?.message || 'Payment failed');
+      onError?.(err?.response?.data?.message || err?.message || 'Payment failed');
       setLoading(false);
     }
   };

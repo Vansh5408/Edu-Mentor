@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { FiClock, FiBook, FiCheckCircle, FiPlay } from 'react-icons/fi';
+import { FiClock, FiBook, FiPlay } from 'react-icons/fi';
 import Button from '../../../components/Button/Button';
 import Breadcrumb from '../../learning/components/Breadcrumb';
 import LoadingState from '../../learning/components/LoadingState';
@@ -26,8 +26,9 @@ const CourseDetailsPage = () => {
           courseApi.getCourseDetails(courseId),
           courseApi.getCourseChapters(courseId)
         ]);
-        setCourse(courseRes.data.data);
-        setChapters(chaptersRes.data.data);
+        setCourse(courseRes?.data?.data ?? null);
+        const rawChapters = chaptersRes?.data?.data;
+        setChapters(Array.isArray(rawChapters) ? rawChapters : []);
       } catch (err) {
         console.error(err);
       } finally {
@@ -39,7 +40,7 @@ const CourseDetailsPage = () => {
 
   const handleEnroll = async () => {
     if (!user) return navigate('/login');
-    if (user.role !== 'Student') return alert('Only students can enroll in courses.');
+    if (String(user?.role || '').toLowerCase() !== 'student') return alert('Only students can enroll in courses.');
     
     setEnrolling(true);
     try {
@@ -47,7 +48,7 @@ const CourseDetailsPage = () => {
       alert('Successfully enrolled!');
       navigate('/student/dashboard');
     } catch (err) {
-      alert(err.message);
+      alert(err?.response?.data?.message || err?.message || 'Failed to enroll in course.');
     } finally {
       setEnrolling(false);
     }
@@ -138,13 +139,24 @@ const CourseDetailsPage = () => {
           <div className="bg-white p-6 rounded-2xl border border-gray-200 shadow-sm sticky top-24">
             <h3 className="font-bold text-gray-900 text-lg mb-4 border-b border-gray-100 pb-4">Instructor</h3>
             <div className="flex items-center gap-4 mb-4">
-              <img 
-                src={course.teacherRef?.profileImage || 'https://via.placeholder.com/150'} 
-                alt={course.teacherRef?.fullName} 
-                className="w-16 h-16 rounded-full object-cover bg-gray-100"
-              />
+              {course.teacherRef?.profileImage ? (
+                <img
+                  src={course.teacherRef.profileImage}
+                  alt={course.teacherRef?.fullName || 'Instructor'}
+                  className="w-16 h-16 rounded-full object-cover bg-gray-100 shrink-0"
+                />
+              ) : (
+                <div className="w-16 h-16 rounded-full bg-indigo-100 text-indigo-700 font-bold text-xl flex items-center justify-center shrink-0">
+                  {(course.teacherRef?.fullName || 'Instructor')
+                    .split(' ')
+                    .filter(Boolean)
+                    .slice(0, 2)
+                    .map((part) => part.charAt(0).toUpperCase())
+                    .join('') || 'I'}
+                </div>
+              )}
               <div>
-                <h4 className="font-bold text-gray-900">{course.teacherRef?.fullName}</h4>
+                <h4 className="font-bold text-gray-900">{course.teacherRef?.fullName || 'EduMentor Instructor'}</h4>
                 <p className="text-sm text-gray-500">{course.teacherRef?.qualification || 'Expert Educator'}</p>
               </div>
             </div>

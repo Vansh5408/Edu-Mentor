@@ -196,6 +196,18 @@ const normalizeQuestionInput = (body = {}, userId = null, userRole = 'Teacher') 
 
   const status = ['Draft', 'Active', 'Archived'].includes(body.status) ? body.status : 'Active';
 
+  const parseFiniteNumber = (val, fieldName, { min = -Infinity } = {}) => {
+    const num = Number(val);
+    if (!Number.isFinite(num) || num < min) {
+      throw new BadRequestError(
+        min === 0
+          ? `${fieldName} must be a non-negative finite number`
+          : `${fieldName} must be a finite number >= ${min}`
+      );
+    }
+    return num;
+  };
+
   const doc = {
     board,
     classLevel: normalizeClassLevel(body.classLevel ?? body.class) || '10',
@@ -208,12 +220,12 @@ const normalizeQuestionInput = (body = {}, userId = null, userRole = 'Teacher') 
     correctAnswer: correctOptions[0].text,
     explanation: body.explanation ? String(body.explanation).trim() : '',
     difficulty: normalizeDifficulty(body.difficulty) || 'Medium',
-    marks: body.marks !== undefined ? Math.max(0, Number(body.marks)) : 1,
-    negativeMarks: body.negativeMarks !== undefined ? Math.max(0, Number(body.negativeMarks)) : 0,
-    estimatedTime: body.estimatedTime !== undefined ? Math.max(5, Number(body.estimatedTime)) : 60,
+    marks: body.marks !== undefined ? parseFiniteNumber(body.marks, 'marks', { min: 0 }) : 1,
+    negativeMarks: body.negativeMarks !== undefined ? parseFiniteNumber(body.negativeMarks, 'negativeMarks', { min: 0 }) : 0,
+    estimatedTime: body.estimatedTime !== undefined ? Math.max(5, parseFiniteNumber(body.estimatedTime, 'estimatedTime', { min: 0 })) : 60,
     tags: Array.isArray(body.tags) ? body.tags.map((t) => String(t).trim()).filter(Boolean) : [],
     image: body.image ? String(body.image).trim() : undefined,
-    order: body.order !== undefined ? Number(body.order) : 0,
+    order: body.order !== undefined ? parseFiniteNumber(body.order, 'order') : 0,
     status,
     isActive: status === 'Active'
   };
@@ -372,6 +384,15 @@ exports.searchQuestions = async (req, res, next) => {
   try {
     const teacherOrAdmin = isTeacherOrAdmin(req);
     const filter = buildQuestionFilter(req.query, { includeInactive: teacherOrAdmin });
+    if (teacherOrAdmin && !isAdmin(req)) {
+      filter.$and = filter.$and || [];
+      filter.$and.push({
+        $or: [
+          { isActive: true, status: 'Active' },
+          { createdBy: getUserId(req) }
+        ]
+      });
+    }
 
     const page = Math.max(1, Number(req.query.page) || 1);
     const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20));
@@ -415,7 +436,8 @@ exports.getQuestionById = async (req, res, next) => {
     if (!question) throw new NotFoundError('Question not found');
 
     const teacherOrAdmin = isTeacherOrAdmin(req);
-    if (!teacherOrAdmin && !question.isActive) {
+    const isOwner = question.createdBy && String(question.createdBy) === String(getUserId(req));
+    if (!question.isActive && !isAdmin(req) && !isOwner) {
       throw new NotFoundError('Question not found');
     }
 
@@ -439,7 +461,7 @@ exports.updateQuestion = async (req, res, next) => {
     if (!existing) throw new NotFoundError('Question not found');
 
     const userId = String(getUserId(req) || '');
-    if (!isAdmin(req) && existing.createdBy && existing.createdBy.toString() !== userId) {
+    if (!isAdmin(req) && (!existing.createdBy || String(existing.createdBy) !== userId)) {
       throw new ForbiddenError('You can only edit questions you created');
     }
 
@@ -494,7 +516,7 @@ exports.deleteQuestion = async (req, res, next) => {
     if (!existing) throw new NotFoundError('Question not found');
 
     const userId = String(getUserId(req) || '');
-    if (!isAdmin(req) && existing.createdBy && existing.createdBy.toString() !== userId) {
+    if (!isAdmin(req) && (!existing.createdBy || String(existing.createdBy) !== userId)) {
       throw new ForbiddenError('You can only delete questions you created');
     }
 
@@ -580,8 +602,11 @@ exports.importQuestions = async (req, res, next) => {
     if (!Array.isArray(items) || items.length === 0) {
       throw new BadRequestError('Provide a non-empty questions array to import');
     }
+    if (items.length > 500) {
+      throw new BadRequestError('Maximum 500 questions can be imported in one request');
+    }
     const userId = getUserId(req);
-    const docs = items.slice(0, 500).map((item) => normalizeQuestionInput(item, userId, req.user?.role));
+    const docs = items.map((item) => normalizeQuestionInput(item, userId, req.user?.role));
     const inserted = await Question.insertMany(docs, { ordered: false });
 
     res.status(201).json({
@@ -599,12 +624,27 @@ exports.importQuestions = async (req, res, next) => {
 exports.exportQuestions = async (req, res, next) => {
   try {
     const filter = buildQuestionFilter(req.query, { includeInactive: true });
-    const questions = await Question.find(filter).sort({ board: 1, classLevel: 1, subject: 1, chapter: 1 }).limit(1000).lean();
+    if (!isAdmin(req)) {
+      filter.$and = filter.$and || [];
+      filter.$and.push({
+        $or: [
+          { isActive: true, status: 'Active' },
+          { createdBy: getUserId(req) }
+        ]
+      });
+    }
+    const EXPORT_LIMIT = 1000;
+    const [questions, total] = await Promise.all([
+      Question.find(filter).sort({ board: 1, classLevel: 1, subject: 1, chapter: 1 }).limit(EXPORT_LIMIT).lean(),
+      Question.countDocuments(filter)
+    ]);
 
     res.status(200).json({
       success: true,
       message: `Exported ${questions.length} questions`,
       count: questions.length,
+      total,
+      truncated: total > questions.length,
       data: questions
     });
   } catch (error) {

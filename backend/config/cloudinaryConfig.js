@@ -24,13 +24,24 @@ if (isCloudinaryConfigured) {
 }
 
 const extractPublicId = (url) => {
-  if (!url) return null;
+  if (!url || typeof url !== 'string') return null;
   try {
-    const parts = url.split('/');
-    const lastPart = parts[parts.length - 1];
-    const publicId = lastPart.split('.')[0];
-    return `edumentor/profiles/${publicId}`;
-  } catch (error) {
+    const cleanUrl = url.split('?')[0].split('#')[0];
+    const marker = '/upload/';
+    const uploadIdx = cleanUrl.indexOf(marker);
+    if (uploadIdx === -1) return null;
+
+    let assetPath = cleanUrl.slice(uploadIdx + marker.length);
+    // Strip optional transformation/version segments (e.g. "c_limit,w_500/v1700000000/")
+    const versionMatch = assetPath.match(/(?:^|\/)v\d+\/(.+)$/);
+    if (versionMatch) {
+      assetPath = versionMatch[1];
+    }
+
+    const isRaw = cleanUrl.includes('/raw/upload/');
+    const publicId = isRaw ? assetPath : assetPath.replace(/\.[^/.]+$/, '');
+    return publicId || null;
+  } catch (_error) {
     return null;
   }
 };

@@ -65,7 +65,10 @@ const sentryProxy = new Proxy(
   },
   {
     get(target, prop) {
-      if (Sentry && prop in Sentry) return Sentry[prop];
+      if (sentryEnabled && Sentry && prop in Sentry) {
+        const value = Sentry[prop];
+        return typeof value === 'function' ? value.bind(Sentry) : value;
+      }
       return target[prop];
     },
   }

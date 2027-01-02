@@ -1,6 +1,7 @@
-import { createBrowserRouter, RouterProvider, Outlet, Link } from 'react-router-dom';
+import { createBrowserRouter, RouterProvider, Outlet, Link, useSearchParams } from 'react-router-dom';
 import ProtectedRoute from '../components/ProtectedRoute/ProtectedRoute';
 import RoleGuard from '../components/RoleGuard/RoleGuard';
+import { isPublicPath } from '../services/apiClient';
 import StudentLayout from '../features/student/layouts/StudentLayout';
 import { LearningProvider } from '../features/learning/contexts/LearningContext';
 import { QuizProvider } from '../features/Quiz/contexts/QuizContext';
@@ -14,14 +15,13 @@ import { AiProvider } from '../features/ai/contexts/AiContext';
 import { LiveClassProvider } from '../features/live/contexts/LiveClassContext';
 import { GamificationProvider } from '../features/gamification/contexts/GamificationContext';
 import { ParentProvider } from '../features/parent/contexts/ParentContext';
-import { SearchProvider } from '../context/SearchContext';
 import { CommunityProvider } from '../context/CommunityContext';
 import { PaymentProvider } from '../context/PaymentContext';
 import { LanguageProvider } from '../context/LanguageContext';
 import { AccessibilityProvider } from '../context/AccessibilityContext';
+import { SecurityProvider } from '../context/SecurityContext';
 
-
-import React, { Suspense } from 'react';
+import React, { Suspense, useEffect } from 'react';
 import UnauthorizedPage from '../pages/public/UnauthorizedPage';
 
 
@@ -375,12 +375,6 @@ const ParentWrapper = ({ children }) => (
   </ParentProvider>
 );
 
-const SearchWrapper = ({ children }) => (
-  <SearchProvider>
-    {children}
-  </SearchProvider>
-);
-
 const CommunityWrapper = ({ children }) => (
   <CommunityProvider>
     {children}
@@ -392,6 +386,18 @@ const PaymentWrapper = ({ children }) => (
     {children}
   </PaymentProvider>
 );
+
+const SecurityWrapper = ({ children }) => (
+  <SecurityProvider>
+    {children}
+  </SecurityProvider>
+);
+
+const ProctorDashboardRoute = () => {
+  const [searchParams] = useSearchParams();
+  const examId = searchParams.get('examId') || '';
+  return <TeacherProctorDashboard examId={examId} />;
+};
 
 
 const router = createBrowserRouter([
@@ -416,8 +422,13 @@ const router = createBrowserRouter([
   
   
   
-  { path: '/teacher/dashboard/live/:id/room', element: <RoleGuard allowedRoles={['Teacher', 'Admin']}><LiveClassWrapper><Suspense fallback={<LoadingFallback />}><LiveRoom role="Teacher" /></Suspense></LiveClassWrapper></RoleGuard> },
-  { path: '/student/live/:id/room', element: <RoleGuard allowedRoles={['Student']}><LiveClassWrapper><Suspense fallback={<LoadingFallback />}><LiveRoom role="Student" /></Suspense></LiveClassWrapper></RoleGuard> },
+  {
+    element: <ProtectedRoute />,
+    children: [
+      { path: '/teacher/dashboard/live/:id/room', element: <RoleGuard allowedRoles={['Teacher', 'Admin']}><LiveClassWrapper><Suspense fallback={<LoadingFallback />}><LiveRoom role="Teacher" /></Suspense></LiveClassWrapper></RoleGuard> },
+      { path: '/student/live/:id/room', element: <RoleGuard allowedRoles={['Student']}><LiveClassWrapper><Suspense fallback={<LoadingFallback />}><LiveRoom role="Student" /></Suspense></LiveClassWrapper></RoleGuard> },
+    ]
+  },
 
   {
     path: '/student',
@@ -425,7 +436,7 @@ const router = createBrowserRouter([
     children: [
       {
         path: '',
-        element: <RoleGuard allowedRoles={['Student']}><QuizWrapper><NotificationWrapper><AssignmentWrapper><CertificateWrapper><AiWrapper><LiveClassWrapper><GamificationWrapper><SearchWrapper><LanguageProvider><AccessibilityProvider><StudentLayout /></AccessibilityProvider></LanguageProvider></SearchWrapper></GamificationWrapper></LiveClassWrapper></AiWrapper></CertificateWrapper></AssignmentWrapper></NotificationWrapper></QuizWrapper></RoleGuard>,
+        element: <RoleGuard allowedRoles={['Student']}><QuizWrapper><NotificationWrapper><AssignmentWrapper><CertificateWrapper><AiWrapper><LiveClassWrapper><GamificationWrapper><LanguageProvider><AccessibilityProvider><StudentLayout /></AccessibilityProvider></LanguageProvider></GamificationWrapper></LiveClassWrapper></AiWrapper></CertificateWrapper></AssignmentWrapper></NotificationWrapper></QuizWrapper></RoleGuard>,
         children: [
           { path: 'dashboard', element: <Suspense fallback={<LoadingFallback />}><DashboardPage /></Suspense> },
           
@@ -449,10 +460,10 @@ const router = createBrowserRouter([
           { path: 'quiz/:quizId/result', element: <Suspense fallback={<LoadingFallback />}><QuizResultPage /></Suspense> },
 
           
-          { path: 'progress', element: <AnalyticsWrapper><NotificationWrapper><Suspense fallback={<LoadingFallback />}><StudentAnalyticsDashboard /></Suspense></NotificationWrapper></AnalyticsWrapper> },
+          { path: 'progress', element: <AnalyticsWrapper><Suspense fallback={<LoadingFallback />}><StudentAnalyticsDashboard /></Suspense></AnalyticsWrapper> },
 
           
-          { path: 'notifications', element: <NotificationWrapper><Suspense fallback={<LoadingFallback />}><NotificationCenter /></Suspense></NotificationWrapper> },
+          { path: 'notifications', element: <Suspense fallback={<LoadingFallback />}><NotificationCenter /></Suspense> },
 
           
           { path: 'assignments', element: <Suspense fallback={<LoadingFallback />}><MyAssignments /></Suspense> },
@@ -469,7 +480,7 @@ const router = createBrowserRouter([
 
           
           { path: 'rewards', element: <Suspense fallback={<LoadingFallback />}><RewardsDashboard /></Suspense> },
-          { path: 'leaderboard', element: <GamificationWrapper><Suspense fallback={<LoadingFallback />}><Leaderboard /></Suspense></GamificationWrapper> },
+          { path: 'leaderboard', element: <Suspense fallback={<LoadingFallback />}><Leaderboard /></Suspense> },
 
           
           { path: 'search', element: <Suspense fallback={<LoadingFallback />}><SearchResults /></Suspense> },
@@ -593,7 +604,7 @@ const router = createBrowserRouter([
           { path: 'tenant/settings', element: <Suspense fallback={<LoadingFallback />}><TenantSettings /></Suspense> },
           { path: 'exams', element: <Suspense fallback={<LoadingFallback />}><ExamManagerPage /></Suspense> },
           { path: 'question-bank', element: <Suspense fallback={<LoadingFallback />}><QuestionBankPage /></Suspense> },
-          { path: 'proctoring/dashboard', element: <Suspense fallback={<LoadingFallback />}><TeacherProctorDashboard examId="DEMO_EXAM_ID" /></Suspense> },
+          { path: 'proctoring/dashboard', element: <Suspense fallback={<LoadingFallback />}><ProctorDashboardRoute /></Suspense> },
           { path: 'proctoring/reports', element: <Suspense fallback={<LoadingFallback />}><AuditReportPage /></Suspense> },
           { path: 'proctoring/settings', element: <Suspense fallback={<LoadingFallback />}><ProctoringSettings /></Suspense> },
           { path: 'classes', element: <ComingSoon title="Class Management" /> },
@@ -904,9 +915,15 @@ const router = createBrowserRouter([
     path: '/security',
     element: <ProtectedRoute />,
     children: [
-      { path: 'dashboard', element: <RoleGuard allowedRoles={['Admin']}><Suspense fallback={<LoadingFallback />}><SecurityDashboard /></Suspense></RoleGuard> },
-      { path: 'account', element: <Suspense fallback={<LoadingFallback />}><AccountSecurity /></Suspense> },
-      { path: 'privacy', element: <Suspense fallback={<LoadingFallback />}><PrivacyCenter /></Suspense> }
+      {
+        path: '',
+        element: <SecurityWrapper><Outlet /></SecurityWrapper>,
+        children: [
+          { path: 'dashboard', element: <RoleGuard allowedRoles={['Admin']}><Suspense fallback={<LoadingFallback />}><SecurityDashboard /></Suspense></RoleGuard> },
+          { path: 'account', element: <Suspense fallback={<LoadingFallback />}><AccountSecurity /></Suspense> },
+          { path: 'privacy', element: <Suspense fallback={<LoadingFallback />}><PrivacyCenter /></Suspense> }
+        ]
+      }
     ]
   },
   
@@ -914,5 +931,15 @@ const router = createBrowserRouter([
 ]);
 
 export default function AppRouter() {
+  useEffect(() => {
+    const handleAuthExpired = (event) => {
+      if (event.detail?.redirect && !isPublicPath(window.location.pathname)) {
+        router.navigate('/login', { replace: true });
+      }
+    };
+    window.addEventListener('auth:expired', handleAuthExpired);
+    return () => window.removeEventListener('auth:expired', handleAuthExpired);
+  }, []);
+
   return <RouterProvider router={router} />;
 }

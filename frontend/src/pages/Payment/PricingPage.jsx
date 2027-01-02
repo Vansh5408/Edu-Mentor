@@ -6,7 +6,8 @@ import Footer from '../../components/home/Footer';
 import { FiLoader, FiShield } from 'react-icons/fi';
 
 const PricingPage = () => {
-  const { products = [], fetchProducts, loading } = usePayment() || {};
+  const { products, fetchProducts, loading, error } = usePayment() || {};
+  const safeProducts = Array.isArray(products) ? products : [];
   const fetchedRef = useRef(false);
 
   useEffect(() => {
@@ -16,7 +17,7 @@ const PricingPage = () => {
     }
   }, [fetchProducts]);
 
-  const subscriptionProducts = products.filter((p) => p.type === 'Subscription');
+  const subscriptionProducts = safeProducts.filter((p) => p?.type === 'Subscription');
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">
@@ -32,6 +33,12 @@ const PricingPage = () => {
           <p className="text-lg text-slate-600 max-w-2xl mx-auto mb-14">
             Choose the plan that best fits your CBSE &amp; ICSE learning goals. No hidden fees, cancel anytime.
           </p>
+
+          {error && (
+            <div className="max-w-xl mx-auto mb-8 p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm">
+              {error}
+            </div>
+          )}
 
           {loading ? (
             <div className="flex justify-center py-20">

@@ -9,11 +9,18 @@ const IncidentCenter = () => {
 
   if (loading) return <div className="p-8 text-center text-gray-500">Loading Incidents...</div>;
 
-  const filteredIncidents = (incidents || []).filter(inc => {
-    if (filterStatus === 'Active') return inc.status !== 'Resolved';
-    if (filterStatus === 'Resolved') return inc.status === 'Resolved';
+  const safeIncidents = Array.isArray(incidents) ? incidents : [];
+  const filteredIncidents = safeIncidents.filter((inc) => {
+    if (filterStatus === 'Active') return inc?.status !== 'Resolved';
+    if (filterStatus === 'Resolved') return inc?.status === 'Resolved';
     return true;
   });
+
+  const formatDateTime = (value) => {
+    if (!value) return '—';
+    const d = new Date(value);
+    return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString();
+  };
 
   return (
     <div className="p-6 max-w-7xl mx-auto space-y-6">
@@ -25,7 +32,12 @@ const IncidentCenter = () => {
           </h1>
           <p className="text-gray-500 mt-2">Manage ongoing incidents, assign responders, and conduct post-mortems.</p>
         </div>
-        <button className="flex items-center space-x-2 bg-red-600 hover:bg-red-700 text-white px-5 py-2.5 rounded-xl font-medium transition-colors shadow-md">
+        <button
+          type="button"
+          disabled
+          title="Declaring incidents manually is not yet available"
+          className="flex items-center space-x-2 bg-red-600/50 text-white px-5 py-2.5 rounded-xl font-medium cursor-not-allowed"
+        >
           <Plus className="w-5 h-5" />
           <span>Declare Incident</span>
         </button>
@@ -82,8 +94,8 @@ const IncidentCenter = () => {
               <p className="text-gray-600 dark:text-gray-300 mb-6">{incident.description}</p>
               
               <div className="flex flex-wrap items-center gap-4 text-sm text-gray-500">
-                <span className="flex items-center"><Clock className="w-4 h-4 mr-1" /> Opened {new Date(incident.startedAt).toLocaleString()}</span>
-                {incident.resolvedAt && <span className="flex items-center"><Clock className="w-4 h-4 mr-1 text-green-500" /> Resolved {new Date(incident.resolvedAt).toLocaleString()}</span>}
+                <span className="flex items-center"><Clock className="w-4 h-4 mr-1" /> Opened {formatDateTime(incident.startedAt)}</span>
+                {incident.resolvedAt && <span className="flex items-center"><Clock className="w-4 h-4 mr-1 text-green-500" /> Resolved {formatDateTime(incident.resolvedAt)}</span>}
                 <span className="flex items-center"><MessageSquare className="w-4 h-4 mr-1" /> {incident.timeline?.length || 0} Updates</span>
               </div>
             </div>

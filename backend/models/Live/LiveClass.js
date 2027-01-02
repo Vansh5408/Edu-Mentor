@@ -4,7 +4,7 @@ const liveClassSchema = new mongoose.Schema({
   title: { type: String, required: true },
   description: { type: String },
   
-  teacherRef: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  teacherRef: { type: mongoose.Schema.Types.ObjectId, ref: 'Teacher', required: true },
   courseRef: { type: mongoose.Schema.Types.ObjectId, ref: 'Course', required: true },
   
   scheduledStartTime: { type: Date, required: true },

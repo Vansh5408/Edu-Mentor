@@ -36,9 +36,15 @@ export const TeacherProvider = ({ children }) => {
         setAssignments(Array.isArray(list) ? list : []);
       }
 
-      const allFailed = [statsRes, studentsRes, assignRes].every((r) => r.status === 'rejected');
-      if (allFailed) {
+      const failedLabels = [];
+      if (statsRes.status === 'rejected') failedLabels.push('dashboard metrics');
+      if (studentsRes.status === 'rejected') failedLabels.push('students');
+      if (assignRes.status === 'rejected') failedLabels.push('assignments');
+
+      if (failedLabels.length === 3) {
         setError('Unable to load teacher dashboard metrics right now.');
+      } else if (failedLabels.length > 0) {
+        setError(`Some data could not be loaded: ${failedLabels.join(', ')}.`);
       }
     } catch (err) {
       console.error('Failed to fetch teacher dashboard data', err);

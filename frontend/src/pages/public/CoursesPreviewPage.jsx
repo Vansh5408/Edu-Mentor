@@ -23,14 +23,29 @@ const SUBJECTS = [
 
 const CoursesPreviewPage = () => {
   const [searchParams, setSearchParams] = useSearchParams();
-  const [board, setBoard] = useState(searchParams.get('board') || 'All');
-  const [classLevel, setClassLevel] = useState(searchParams.get('class') || 'All');
-  const [subject, setSubject] = useState(searchParams.get('subject') || 'All');
-  const [searchTerm, setSearchTerm] = useState(searchParams.get('q') || '');
+  const board = searchParams.get('board') || 'All';
+  const classLevel = searchParams.get('class') || 'All';
+  const subject = searchParams.get('subject') || 'All';
+  const urlQuery = searchParams.get('q') || '';
+  const [searchTerm, setSearchTerm] = useState(urlQuery);
 
   const [courses, setCourses] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    setSearchTerm(urlQuery);
+  }, [urlQuery]);
+
+  const updateFilterParam = (key, value) => {
+    const next = new URLSearchParams(searchParams);
+    if (!value || value === 'All') {
+      next.delete(key);
+    } else {
+      next.set(key, value);
+    }
+    setSearchParams(next, { replace: true });
+  };
 
   const fetchCourses = useCallback(async () => {
     setLoading(true);
@@ -40,7 +55,7 @@ const CoursesPreviewPage = () => {
       if (board !== 'All') params.board = board;
       if (classLevel !== 'All') params.classLevel = classLevel;
       if (subject !== 'All') params.subject = subject;
-      if (searchTerm.trim()) params.search = searchTerm.trim();
+      if (urlQuery.trim()) params.search = urlQuery.trim();
 
       const res = await courseApi.getAllCourses(params);
       const payload = res.data?.data ?? res.data;
@@ -56,26 +71,26 @@ const CoursesPreviewPage = () => {
     } finally {
       setLoading(false);
     }
-  }, [board, classLevel, subject, searchTerm]);
+  }, [board, classLevel, subject, urlQuery]);
 
   useEffect(() => {
     fetchCourses();
   }, [fetchCourses]);
 
-  useEffect(() => {
-    const next = new URLSearchParams();
-    if (board !== 'All') next.set('board', board);
-    if (classLevel !== 'All') next.set('class', classLevel);
-    if (subject !== 'All') next.set('subject', subject);
-    if (searchTerm.trim()) next.set('q', searchTerm.trim());
+  const handleSearchChange = (value) => {
+    setSearchTerm(value);
+    const next = new URLSearchParams(searchParams);
+    if (value.trim()) {
+      next.set('q', value);
+    } else {
+      next.delete('q');
+    }
     setSearchParams(next, { replace: true });
-  }, [board, classLevel, subject, searchTerm, setSearchParams]);
+  };
 
   const resetFilters = () => {
-    setBoard('All');
-    setClassLevel('All');
-    setSubject('All');
     setSearchTerm('');
+    setSearchParams(new URLSearchParams(), { replace: true });
   };
 
   return (
@@ -114,7 +129,7 @@ const CoursesPreviewPage = () => {
                 <input
                   type="search"
                   value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
+                  onChange={(e) => handleSearchChange(e.target.value)}
                   placeholder="Search courses by title or topic..."
                   className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm text-slate-900"
                 />
@@ -128,7 +143,7 @@ const CoursesPreviewPage = () => {
                   <button
                     key={b}
                     type="button"
-                    onClick={() => setBoard(b)}
+                    onClick={() => updateFilterParam('board', b)}
                     className={`px-4 py-1.5 rounded-lg text-sm font-semibold transition-colors ${
                       board === b
                         ? 'bg-indigo-600 text-white shadow-sm'
@@ -147,7 +162,7 @@ const CoursesPreviewPage = () => {
                 <button
                   key={c}
                   type="button"
-                  onClick={() => setClassLevel(c)}
+                  onClick={() => updateFilterParam('class', c)}
                   className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors ${
                     classLevel === c
                       ? 'bg-slate-900 text-white'
@@ -165,7 +180,7 @@ const CoursesPreviewPage = () => {
                 <button
                   key={s}
                   type="button"
-                  onClick={() => setSubject(s)}
+                  onClick={() => updateFilterParam('subject', s)}
                   className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
                     subject === s
                       ? 'bg-indigo-100 text-indigo-800 border border-indigo-200'

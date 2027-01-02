@@ -1,7 +1,7 @@
 import React from 'react';
 import { useSearch } from '../../context/SearchContext';
 import { useNavigate } from 'react-router-dom';
-import { FiClock, FiTrendingUp, FiArrowRight } from 'react-icons/fi';
+import { FiClock, FiTrendingUp, FiX } from 'react-icons/fi';
 import SuggestionList from './SuggestionList';
 
 const SearchDropdown = ({ onSelect }) => {
@@ -16,11 +16,15 @@ const SearchDropdown = ({ onSelect }) => {
   };
 
   
+  const safeSuggestions = Array.isArray(suggestions) ? suggestions : [];
+  const safeHistory = Array.isArray(searchHistory) ? searchHistory : [];
+  const safePopular = Array.isArray(popularSearches) ? popularSearches : [];
+
   if (query.length > 2) {
     return (
       <div className="p-2">
-        {suggestions.length > 0 ? (
-          <SuggestionList suggestions={suggestions} onItemClick={handleItemClick} />
+        {safeSuggestions.length > 0 ? (
+          <SuggestionList suggestions={safeSuggestions} onItemClick={handleItemClick} />
         ) : (
           <div className="p-4 text-center text-gray-500 dark:text-gray-400">
             No suggestions found for "{query}"
@@ -37,7 +41,7 @@ const SearchDropdown = ({ onSelect }) => {
       <div className="flex-1 p-2 md:border-r border-gray-100 dark:border-gray-700">
         <div className="flex justify-between items-center mb-3 px-2">
           <h4 className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Recent Searches</h4>
-          {searchHistory.length > 0 && (
+          {safeHistory.length > 0 && (
             <button 
               onClick={(e) => { e.preventDefault(); clearHistory(); }}
               className="text-xs text-blue-500 hover:text-blue-600"
@@ -46,9 +50,9 @@ const SearchDropdown = ({ onSelect }) => {
             </button>
           )}
         </div>
-        {searchHistory.length > 0 ? (
+        {safeHistory.length > 0 ? (
           <ul>
-            {searchHistory.map((item, idx) => (
+            {safeHistory.map((item, idx) => (
               <li key={item._id || idx} className="group flex items-center gap-1 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors">
                 <button
                   type="button"
@@ -64,7 +68,7 @@ const SearchDropdown = ({ onSelect }) => {
                   aria-label="Remove recent search"
                   className="opacity-0 group-hover:opacity-100 p-2 mr-1 hover:bg-gray-200 dark:hover:bg-gray-600 rounded"
                 >
-                  <FiArrowRight className="text-gray-400" />
+                  <FiX className="text-gray-400" />
                 </button>
               </li>
             ))}
@@ -78,7 +82,7 @@ const SearchDropdown = ({ onSelect }) => {
       <div className="flex-1 p-2">
         <h4 className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3 px-2">Popular Searches</h4>
         <div className="flex flex-wrap gap-2 px-2">
-          {popularSearches.map((term, idx) => (
+          {safePopular.map((term, idx) => (
             <button
               key={idx}
               onClick={() => handleItemClick(term)}

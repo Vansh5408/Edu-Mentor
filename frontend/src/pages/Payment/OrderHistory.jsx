@@ -5,11 +5,13 @@ import InvoiceViewer from '../../components/Payment/InvoiceViewer';
 import { FiShoppingBag, FiFileText } from 'react-icons/fi';
 
 const OrderHistory = () => {
-  const { orders, invoices, fetchUserData } = usePayment();
+  const { orders, invoices, fetchUserData } = usePayment() || {};
+  const safeOrders = Array.isArray(orders) ? orders : [];
+  const safeInvoices = Array.isArray(invoices) ? invoices : [];
   const fetchedRef = useRef(false);
 
   useEffect(() => {
-    if (!fetchedRef.current) {
+    if (!fetchedRef.current && fetchUserData) {
       fetchedRef.current = true;
       fetchUserData();
     }
@@ -26,9 +28,9 @@ const OrderHistory = () => {
               <FiShoppingBag /> Order History
             </h2>
 
-            {orders.length > 0 ? (
-              orders.map((order) => (
-                <OrderCard key={order._id} order={order} />
+            {safeOrders.length > 0 ? (
+              safeOrders.map((order, i) => (
+                <OrderCard key={order._id || i} order={order} />
               ))
             ) : (
               <div className="p-8 bg-white rounded-2xl border border-slate-200 text-center">
@@ -43,9 +45,9 @@ const OrderHistory = () => {
             </h2>
 
             <div className="space-y-4">
-              {invoices.length > 0 ? (
-                invoices.map((invoice) => (
-                  <InvoiceViewer key={invoice._id} invoice={invoice} />
+              {safeInvoices.length > 0 ? (
+                safeInvoices.map((invoice, i) => (
+                  <InvoiceViewer key={invoice._id || i} invoice={invoice} />
                 ))
               ) : (
                 <div className="p-6 bg-white rounded-2xl border border-slate-200 text-center text-sm">

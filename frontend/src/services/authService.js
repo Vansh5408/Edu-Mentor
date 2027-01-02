@@ -50,6 +50,11 @@ const authService = {
     const response = await apiClient.get('/auth/verify-email', { params: { token } });
     return response.data;
   },
+
+  resendVerification: async (email, role) => {
+    const response = await apiClient.post('/auth/resend-verification', { email, role });
+    return response.data;
+  },
 };
 
 export default authService;

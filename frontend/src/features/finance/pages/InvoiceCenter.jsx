@@ -1,15 +1,26 @@
 import React, { useEffect, useState } from 'react';
 import { useFinance } from '../../../context/FinanceContext';
 
-const InvoiceCenter = () => {
-    const { invoices, fetchInvoices, createInvoice, recordPayment } = useFinance();
-    const [isCreating, setIsCreating] = useState(false);
-    const [isPaying, setIsPaying] = useState(null); 
+const INITIAL_FORM = {
+    customerId: '', type: 'Course Fee', dueDate: '',
+    itemDesc: '', itemQty: 1, itemPrice: 0
+};
 
-    const [form, setForm] = useState({
-        customerId: '', type: 'Course Fee', dueDate: '',
-        itemDesc: '', itemQty: 1, itemPrice: 0
-    });
+const formatDate = (value) => {
+    if (!value) return '—';
+    const d = new Date(value);
+    return Number.isNaN(d.getTime()) ? '—' : d.toLocaleDateString();
+};
+
+const InvoiceCenter = () => {
+    const { invoices, fetchInvoices, createInvoice, recordPayment, error } = useFinance();
+    const [isCreating, setIsCreating] = useState(false);
+    const [creating, setCreating] = useState(false);
+    const [payingId, setPayingId] = useState(null);
+    const [feedback, setFeedback] = useState({ type: '', text: '' });
+
+    const [form, setForm] = useState(INITIAL_FORM);
+    const safeInvoices = Array.isArray(invoices) ? invoices : [];
 
     useEffect(() => {
         fetchInvoices();
@@ -17,24 +28,50 @@ const InvoiceCenter = () => {
 
     const handleCreate = async (e) => {
         e.preventDefault();
-        await createInvoice({
-            customerId: form.customerId,
-            type: form.type,
-            dueDate: form.dueDate,
-            items: [{ description: form.itemDesc, quantity: form.itemQty, unitPrice: form.itemPrice }]
-        });
-        setIsCreating(false);
+        setFeedback({ type: '', text: '' });
+        const quantity = Number(form.itemQty);
+        const unitPrice = Number(form.itemPrice);
+        if (!Number.isFinite(quantity) || quantity <= 0 || !Number.isFinite(unitPrice) || unitPrice <= 0) {
+            setFeedback({ type: 'error', text: 'Quantity and unit price must be positive numbers.' });
+            return;
+        }
+        setCreating(true);
+        try {
+            await createInvoice({
+                customerId: form.customerId.trim(),
+                type: form.type,
+                dueDate: form.dueDate,
+                items: [{ description: form.itemDesc.trim(), quantity, unitPrice }]
+            });
+            setForm(INITIAL_FORM);
+            setIsCreating(false);
+            setFeedback({ type: 'success', text: 'Invoice created successfully.' });
+        } catch (err) {
+            setFeedback({ type: 'error', text: err?.response?.data?.message || err?.message || 'Failed to create invoice.' });
+        } finally {
+            setCreating(false);
+        }
     };
 
-    const handleSimulatePayment = async (invoice) => {
-        const remaining = invoice.totalAmount - invoice.amountPaid;
-        await recordPayment({
-            invoiceId: invoice._id,
-            amount: remaining,
-            paymentMethod: 'Bank Transfer',
-            transactionId: `TXN-${Math.floor(Math.random() * 1000000)}`
-        });
-        alert('Payment Recorded Successfully! General Ledger updated.');
+    const handleRecordPayment = async (invoice) => {
+        const total = Number(invoice.totalAmount) || 0;
+        const paid = Number(invoice.amountPaid) || 0;
+        const remaining = Math.max(0, total - paid);
+        if (remaining <= 0) return;
+        setFeedback({ type: '', text: '' });
+        setPayingId(invoice._id);
+        try {
+            await recordPayment({
+                invoiceId: invoice._id,
+                amount: remaining,
+                paymentMethod: 'Manual Record',
+            });
+            setFeedback({ type: 'success', text: 'Payment recorded successfully.' });
+        } catch (err) {
+            setFeedback({ type: 'error', text: err?.response?.data?.message || err?.message || 'Failed to record payment.' });
+        } finally {
+            setPayingId(null);
+        }
     };
 
     return (
@@ -51,6 +88,12 @@ const InvoiceCenter = () => {
                     {isCreating ? 'Cancel' : '+ Generate Invoice'}
                 </button>
             </div>
+
+            {(feedback.text || error) && (
+                <div className={`px-4 py-3 rounded-xl text-sm border ${feedback.type === 'success' && !error ? 'bg-green-50 border-green-200 text-green-700' : 'bg-red-50 border-red-200 text-red-700'}`}>
+                    {feedback.text || error}
+                </div>
+            )}
 
             {isCreating && (
                 <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 animate-fade-in">
@@ -85,11 +128,13 @@ const InvoiceCenter = () => {
                             </div>
                             <div>
                                 <label className="block text-xs font-bold text-gray-600 mb-1">Unit Price ($)</label>
-                                <input type="number" required min="1" value={form.itemPrice} onChange={e=>setForm({...form, itemPrice: e.target.value})} className="w-full border rounded p-2 text-sm" />
+                                <input type="number" required min="1" step="0.01" value={form.itemPrice} onChange={e=>setForm({...form, itemPrice: e.target.value})} className="w-full border rounded p-2 text-sm" />
                             </div>
                         </div>
                         <div className="flex justify-end pt-2">
-                            <button type="submit" className="bg-indigo-600 text-white px-6 py-2 rounded-lg font-bold text-sm">Create & Send Invoice</button>
+                            <button type="submit" disabled={creating} className="bg-indigo-600 text-white px-6 py-2 rounded-lg font-bold text-sm disabled:opacity-60">
+                                {creating ? 'Creating...' : 'Create & Send Invoice'}
+                            </button>
                         </div>
                     </form>
                 </div>
@@ -108,15 +153,15 @@ const InvoiceCenter = () => {
                         </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-100">
-                        {invoices.map(invoice => (
-                            <tr key={invoice._id} className="hover:bg-gray-50 transition">
-                                <td className="px-6 py-4 font-bold text-gray-900">{invoice.invoiceNumber}</td>
-                                <td className="px-6 py-4 truncate max-w-[150px]">{invoice.customerId}</td>
-                                <td className="px-6 py-4">{new Date(invoice.createdAt).toLocaleDateString()}</td>
+                        {safeInvoices.map((invoice, idx) => (
+                            <tr key={invoice._id || idx} className="hover:bg-gray-50 transition">
+                                <td className="px-6 py-4 font-bold text-gray-900">{invoice.invoiceNumber || '—'}</td>
+                                <td className="px-6 py-4 truncate max-w-[150px]">{invoice.customerId || '—'}</td>
+                                <td className="px-6 py-4">{formatDate(invoice.createdAt)}</td>
                                 <td className="px-6 py-4 font-bold">
-                                    ${invoice.totalAmount.toLocaleString()}
-                                    {invoice.amountPaid > 0 && invoice.status !== 'Paid' && (
-                                        <span className="block text-xs text-gray-400 font-normal">Paid: ${invoice.amountPaid}</span>
+                                    ${(Number(invoice.totalAmount) || 0).toLocaleString()}
+                                    {(Number(invoice.amountPaid) || 0) > 0 && invoice.status !== 'Paid' && (
+                                        <span className="block text-xs text-gray-400 font-normal">Paid: ${(Number(invoice.amountPaid) || 0).toLocaleString()}</span>
                                     )}
                                 </td>
                                 <td className="px-6 py-4">
@@ -126,20 +171,26 @@ const InvoiceCenter = () => {
                                         invoice.status === 'Overdue' ? 'bg-red-100 text-red-700' :
                                         'bg-gray-100 text-gray-700'
                                     }`}>
-                                        {invoice.status}
+                                        {invoice.status || 'Pending'}
                                     </span>
                                 </td>
                                 <td className="px-6 py-4 text-right space-x-3">
-                                    <button className="text-indigo-600 hover:text-indigo-900 font-semibold text-xs">View</button>
                                     {invoice.status !== 'Paid' && (
-                                        <button onClick={() => handleSimulatePayment(invoice)} className="text-green-600 hover:text-green-900 font-bold text-xs bg-green-50 px-2 py-1 rounded">Record Payment</button>
+                                        <button
+                                            type="button"
+                                            disabled={payingId === invoice._id}
+                                            onClick={() => handleRecordPayment(invoice)}
+                                            className="text-green-600 hover:text-green-900 disabled:opacity-50 font-bold text-xs bg-green-50 px-2 py-1 rounded"
+                                        >
+                                            {payingId === invoice._id ? 'Recording...' : 'Record Payment'}
+                                        </button>
                                     )}
                                 </td>
                             </tr>
                         ))}
                     </tbody>
                 </table>
-                {invoices.length === 0 && <div className="p-8 text-center text-gray-500">No invoices generated yet.</div>}
+                {safeInvoices.length === 0 && <div className="p-8 text-center text-gray-500">No invoices generated yet.</div>}
             </div>
         </div>
     );

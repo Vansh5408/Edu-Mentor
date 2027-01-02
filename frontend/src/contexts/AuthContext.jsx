@@ -6,6 +6,11 @@ const AuthContext = createContext(null);
 const unwrapAuthUser = (res) => res?.data?.user || res?.user || null;
 const unwrapAccessToken = (res) => res?.data?.accessToken || res?.accessToken || null;
 
+const isAuthRejection = (error) => {
+  const status = error?.response?.status;
+  return status === 401 || status === 403;
+};
+
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [token, setToken] = useState(() => localStorage.getItem('accessToken'));
@@ -34,8 +39,10 @@ export const AuthProvider = ({ children }) => {
         clearSession();
       }
       return profile;
-    } catch {
-      clearSession();
+    } catch (error) {
+      if (isAuthRejection(error)) {
+        clearSession();
+      }
       return null;
     }
   }, [clearSession]);
@@ -59,8 +66,10 @@ export const AuthProvider = ({ children }) => {
             clearSession();
           }
         }
-      } catch {
-        if (active) clearSession();
+      } catch (error) {
+        if (active && isAuthRejection(error)) {
+          clearSession();
+        }
       } finally {
         if (active) setLoading(false);
       }

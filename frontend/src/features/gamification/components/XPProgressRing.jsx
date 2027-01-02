@@ -1,9 +1,12 @@
 import React from 'react';
 
 const XPProgressRing = ({ currentXP, requiredXP, level }) => {
-  
-  const percentage = requiredXP ? Math.min((currentXP / requiredXP) * 100, 100) : 100;
-  
+  const safeCurrent = Math.max(0, Number(currentXP) || 0);
+  const safeRequired = Number(requiredXP);
+  const percentage = Number.isFinite(safeRequired) && safeRequired > 0
+    ? Math.min(100, Math.max(0, (safeCurrent / safeRequired) * 100))
+    : 0;
+
   const radius = 60;
   const circumference = 2 * Math.PI * radius;
   const strokeDashoffset = circumference - (percentage / 100) * circumference;
@@ -25,7 +28,7 @@ const XPProgressRing = ({ currentXP, requiredXP, level }) => {
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-        <span className="text-3xl font-bold text-gray-900">{level}</span>
+        <span className="text-3xl font-bold text-gray-900">{level ?? 1}</span>
         <span className="text-xs text-gray-500 uppercase tracking-widest font-bold">Level</span>
       </div>
     </div>

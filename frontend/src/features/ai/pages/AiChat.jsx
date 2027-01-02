@@ -4,13 +4,13 @@ import MarkdownRenderer from '../components/MarkdownRenderer';
 import { FiSend, FiPlus, FiMessageSquare } from 'react-icons/fi';
 
 const AiChat = () => {
-  const { conversations, messages, loading, fetchConversations, loadConversation, sendMessage, setActiveConversation, setMessages, activeConversation } = useAi();
+  const { conversations, messages, loading, sending, error, fetchConversations, loadConversation, sendMessage, setActiveConversation, setMessages, activeConversation } = useAi();
   const [input, setInput] = useState('');
   const messagesEndRef = useRef(null);
 
   useEffect(() => {
     fetchConversations();
-  }, []);
+  }, [fetchConversations]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -18,8 +18,8 @@ const AiChat = () => {
 
   const handleSend = async (e) => {
     e.preventDefault();
-    if (!input.trim()) return;
-    const msg = input;
+    const msg = input.trim();
+    if (!msg || sending || loading) return;
     setInput('');
     await sendMessage(msg);
   };
@@ -64,7 +64,7 @@ const AiChat = () => {
             </div>
           ) : (
             messages.map((msg, idx) => (
-              <div key={idx} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+              <div key={msg._id || idx} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
                 <div className={`max-w-[80%] rounded-2xl px-6 py-4 ${msg.role === 'user' ? 'bg-blue-600 text-white shadow-md' : 'bg-gray-50 border border-gray-100 text-gray-800'}`}>
                   {msg.role === 'user' ? (
                     <p className="whitespace-pre-wrap">{msg.content}</p>
@@ -75,13 +75,18 @@ const AiChat = () => {
               </div>
             ))
           )}
-          {loading && (
+          {(loading || sending) && (
             <div className="flex justify-start">
               <div className="bg-gray-50 border border-gray-100 rounded-2xl px-6 py-4 flex gap-1">
                 <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce"></div>
                 <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce delay-75"></div>
                 <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce delay-150"></div>
               </div>
+            </div>
+          )}
+          {error && (
+            <div className="bg-red-50 border border-red-200 text-red-700 text-sm px-4 py-3 rounded-xl">
+              {error}
             </div>
           )}
           <div ref={messagesEndRef} />
@@ -95,11 +100,12 @@ const AiChat = () => {
               value={input}
               onChange={e => setInput(e.target.value)}
               placeholder="Ask the AI Tutor a question..."
-              className="w-full pl-6 pr-14 py-4 bg-gray-50 border border-gray-200 rounded-full outline-none focus:ring-2 focus:ring-blue-500 transition-all text-gray-800 shadow-sm"
+              disabled={sending}
+              className="w-full pl-6 pr-14 py-4 bg-gray-50 border border-gray-200 rounded-full outline-none focus:ring-2 focus:ring-blue-500 transition-all text-gray-800 shadow-sm disabled:opacity-60"
             />
             <button 
               type="submit"
-              disabled={!input.trim()}
+              disabled={!input.trim() || sending || loading}
               className="absolute right-2 top-1/2 transform -translate-y-1/2 w-10 h-10 bg-blue-600 text-white rounded-full flex items-center justify-center hover:bg-blue-700 disabled:bg-gray-300 transition-colors shadow-md"
             >
               <FiSend className="ml-1" />

@@ -5,7 +5,8 @@ import PostCard from '../../components/Community/PostCard';
 import { FiMessageSquare, FiPlus, FiLoader } from 'react-icons/fi';
 
 const CommunityHome = () => {
-  const { posts, fetchPosts, loading, filters, setFilters } = useCommunity();
+  const { posts, fetchPosts, loading, error, filters, setFilters } = useCommunity();
+  const safePosts = Array.isArray(posts) ? posts : [];
   const [activeTab, setActiveTab] = useState('newest');
 
   useEffect(() => {

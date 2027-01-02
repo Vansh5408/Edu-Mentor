@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useCallback } from 'react';
 import api from "../services/apiClient";
+import { extractApiError } from "../utils/roleUtils";
 
 const CareerContext = createContext(null);
 
@@ -14,7 +15,7 @@ export const CareerProvider = ({ children }) => {
   const [recommendations, setRecommendations] = useState(null);
   const [roadmaps, setRoadmaps] = useState([]);
   const [resume, setResume] = useState(null);
-  const [colleges, setColleges] = useState([]);
+  const [colleges] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
@@ -22,8 +23,8 @@ export const CareerProvider = ({ children }) => {
     setLoading(true);
     try {
       const res = await api.get('/career/careers');
-      setCareers(res.data.data);
-    } catch (err) { setError(err.message); }
+      setCareers(Array.isArray(res?.data?.data) ? res.data.data : []);
+    } catch (err) { setError(extractApiError(err, 'Failed to fetch careers')); }
     finally { setLoading(false); }
   }, []);
 
@@ -31,38 +32,39 @@ export const CareerProvider = ({ children }) => {
     setLoading(true);
     try {
       const res = await api.post('/career/career-assessment', assessmentData);
-      setRecommendations(res.data.data);
-      return res.data.data;
-    } catch (err) { setError(err.message); throw err; }
+      const payload = res?.data?.data ?? null;
+      setRecommendations(payload);
+      return payload;
+    } catch (err) { setError(extractApiError(err, 'Failed to submit assessment')); throw err; }
     finally { setLoading(false); }
   };
 
   const fetchRecommendations = useCallback(async () => {
     try {
       const res = await api.get('/career/career-recommendations');
-      setRecommendations(res.data.data);
-    } catch (err) { setError(err.message); }
+      setRecommendations(res?.data?.data ?? null);
+    } catch (err) { setError(extractApiError(err, 'Failed to fetch recommendations')); }
   }, []);
 
   const fetchRoadmaps = useCallback(async () => {
     try {
       const res = await api.get('/career/career-roadmap');
-      setRoadmaps(res.data.data);
-    } catch (err) { setError(err.message); }
+      setRoadmaps(Array.isArray(res?.data?.data) ? res.data.data : []);
+    } catch (err) { setError(extractApiError(err, 'Failed to fetch roadmaps')); }
   }, []);
 
   const fetchResume = useCallback(async () => {
     try {
       const res = await api.get('/career/resume');
-      setResume(res.data.data);
-    } catch (err) { setError(err.message); }
+      setResume(res?.data?.data ?? null);
+    } catch (err) { setError(extractApiError(err, 'Failed to fetch resume')); }
   }, []);
 
   const updateResume = async (data) => {
     try {
       const res = await api.put('/career/resume', data);
-      setResume(res.data.data);
-    } catch (err) { setError(err.message); throw err; }
+      setResume(res?.data?.data ?? null);
+    } catch (err) { setError(extractApiError(err, 'Failed to update resume')); throw err; }
   };
 
   const value = {

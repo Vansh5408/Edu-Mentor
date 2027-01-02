@@ -5,10 +5,16 @@ const CouponInput = ({ onApply, disabled }) => {
   const [code, setCode] = useState('');
   const [applied, setApplied] = useState(false);
 
-  const handleApply = () => {
-    if (code.trim()) {
-      onApply(code.trim());
-      setApplied(true);
+  const handleApply = async () => {
+    const trimmed = code.trim();
+    if (!trimmed) return;
+    try {
+      const result = await onApply?.(trimmed);
+      if (result !== false) {
+        setApplied(true);
+      }
+    } catch {
+      setApplied(false);
     }
   };
 

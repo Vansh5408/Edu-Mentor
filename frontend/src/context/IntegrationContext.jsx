@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useCallback } from 'react';
 import api from "../services/apiClient";
+import { extractApiError } from "../utils/roleUtils";
 
 const IntegrationContext = createContext(null);
 
@@ -14,68 +15,71 @@ export const IntegrationProvider = ({ children }) => {
   const [apiKeys, setApiKeys] = useState([]);
   const [webhooks, setWebhooks] = useState([]);
   const [plugins, setPlugins] = useState([]);
-  
+
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
   const fetchApps = useCallback(async () => {
     try {
       const res = await api.get('/developer/apps');
-      setApps(res.data.data);
-    } catch (err) { setError(err.message); }
+      setApps(Array.isArray(res?.data?.data) ? res.data.data : []);
+    } catch (err) { setError(extractApiError(err, 'Failed to fetch apps')); }
   }, []);
 
   const createApp = async (data) => {
     try {
       const res = await api.post('/developer/apps', data);
-      setApps([...apps, res.data.data]);
-      return res.data.data;
-    } catch (err) { setError(err.message); throw err; }
+      const created = res?.data?.data;
+      if (created) setApps((prev) => [...prev, created]);
+      return created ?? null;
+    } catch (err) { setError(extractApiError(err, 'Failed to create app')); throw err; }
   };
 
   const fetchApiKeys = useCallback(async () => {
     try {
       const res = await api.get('/developer/api-keys');
-      setApiKeys(res.data.data);
-    } catch (err) { setError(err.message); }
+      setApiKeys(Array.isArray(res?.data?.data) ? res.data.data : []);
+    } catch (err) { setError(extractApiError(err, 'Failed to fetch API keys')); }
   }, []);
 
   const generateApiKey = async (data) => {
     try {
       const res = await api.post('/developer/api-keys', data);
-      setApiKeys([...apiKeys, res.data.data]);
-      return res.data.data; 
-    } catch (err) { setError(err.message); throw err; }
+      const created = res?.data?.data;
+      if (created) setApiKeys((prev) => [...prev, created]);
+      return created ?? null;
+    } catch (err) { setError(extractApiError(err, 'Failed to generate API key')); throw err; }
   };
 
   const revokeApiKey = async (id) => {
     try {
       await api.delete(`/developer/api-keys/${id}`);
-      setApiKeys(apiKeys.filter(k => k._id !== id));
-    } catch (err) { setError(err.message); throw err; }
+      setApiKeys((prev) => prev.filter((k) => k._id !== id));
+    } catch (err) { setError(extractApiError(err, 'Failed to revoke API key')); throw err; }
   };
 
   const fetchWebhooks = useCallback(async () => {
     try {
       const res = await api.get('/developer/webhooks');
-      setWebhooks(res.data.data);
-    } catch (err) { setError(err.message); }
+      setWebhooks(Array.isArray(res?.data?.data) ? res.data.data : []);
+    } catch (err) { setError(extractApiError(err, 'Failed to fetch webhooks')); }
   }, []);
 
   const createWebhook = async (data) => {
     try {
       const res = await api.post('/developer/webhooks', data);
-      setWebhooks([...webhooks, res.data.data]);
-      return res.data.data;
-    } catch (err) { setError(err.message); throw err; }
+      const created = res?.data?.data;
+      if (created) setWebhooks((prev) => [...prev, created]);
+      return created ?? null;
+    } catch (err) { setError(extractApiError(err, 'Failed to create webhook')); throw err; }
   };
 
   const fetchPlugins = useCallback(async () => {
     setLoading(true);
     try {
       const res = await api.get('/developer/plugins');
-      setPlugins(res.data.data);
-    } catch (err) { setError(err.message); }
+      setPlugins(Array.isArray(res?.data?.data) ? res.data.data : []);
+    } catch (err) { setError(extractApiError(err, 'Failed to fetch plugins')); }
     finally { setLoading(false); }
   }, []);
 

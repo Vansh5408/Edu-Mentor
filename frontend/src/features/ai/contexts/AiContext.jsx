@@ -3,11 +3,18 @@ import { aiApi } from '../services/aiApi';
 
 const AiContext = createContext(null);
 
+const createTempId = () =>
+  typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : `temp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
 export const AiProvider = ({ children }) => {
   const [conversations, setConversations] = useState([]);
   const [activeConversation, setActiveConversation] = useState(null);
   const [messages, setMessages] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState(null);
 
   const fetchConversations = useCallback(async () => {
     try {
@@ -15,25 +22,31 @@ export const AiProvider = ({ children }) => {
       setConversations(Array.isArray(res?.data?.data) ? res.data.data : []);
     } catch (err) {
       console.error(err);
+      setError(err.response?.data?.message || err.message || 'Failed to load conversations.');
     }
   }, []);
 
   const loadConversation = useCallback(async (id) => {
     setLoading(true);
+    setError(null);
     try {
       const res = await aiApi.getConversationDetails(id);
-      setMessages(Array.isArray(res?.data?.data) ? res.data.data : []);
+      const data = res?.data?.data;
+      setMessages(Array.isArray(data) ? data : (Array.isArray(data?.messages) ? data.messages : []));
       setActiveConversation(id);
     } catch (err) {
       console.error(err);
+      setError(err.response?.data?.message || err.message || 'Failed to load conversation.');
     } finally {
       setLoading(false);
     }
   }, []);
 
   const sendMessage = async (content, contextData = {}) => {
-    
-    const tempId = Date.now().toString();
+    if (sending) return;
+    const tempId = createTempId();
+    setSending(true);
+    setError(null);
     setMessages(prev => [...prev, { _id: tempId, role: 'user', content }]);
 
     try {
@@ -42,24 +55,43 @@ export const AiProvider = ({ children }) => {
         conversationId: activeConversation,
         ...contextData
       });
-      
-      const { conversationId, message } = res.data.data;
-      
-      if (!activeConversation) {
+
+      const payload = res?.data?.data;
+      if (!payload || typeof payload !== 'object') {
+        throw new Error('Unexpected response from AI service.');
+      }
+
+      const { conversationId, message, userMessage } = payload;
+
+      if (!activeConversation && conversationId) {
         setActiveConversation(conversationId);
         fetchConversations();
       }
-      
-      setMessages(prev => prev.map(m => m._id === tempId ? { ...m, _id: 'saved' } : m).concat(message));
+
+      setMessages(prev => {
+        const updated = prev.map(m => {
+          if (m._id !== tempId) return m;
+          if (userMessage && typeof userMessage === 'object' && userMessage._id) return userMessage;
+          return { ...m, _id: `user-${tempId}` };
+        });
+        if (message && typeof message === 'object' && message.role) {
+          return [...updated, message];
+        }
+        return updated;
+      });
     } catch (err) {
       console.error(err);
+      setMessages(prev => prev.filter(m => m._id !== tempId));
+      setError(err.response?.data?.message || err.message || 'Failed to send message.');
+    } finally {
+      setSending(false);
     }
   };
 
   return (
     <AiContext.Provider value={{
-      conversations, activeConversation, messages, loading,
-      fetchConversations, loadConversation, sendMessage, setActiveConversation, setMessages
+      conversations, activeConversation, messages, loading, sending, error,
+      fetchConversations, loadConversation, sendMessage, setActiveConversation, setMessages, setError
     }}>
       {children}
     </AiContext.Provider>

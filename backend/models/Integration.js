@@ -10,10 +10,10 @@ const integrationSchema = new mongoose.Schema({
   version: { type: String },
   
   credentials: {
-    accessToken: String,
-    refreshToken: String,
+    accessToken: { type: String, select: false },
+    refreshToken: { type: String, select: false },
     expiresAt: Date,
-    apiKey: String,
+    apiKey: { type: String, select: false },
     
     config: mongoose.Schema.Types.Mixed
   },

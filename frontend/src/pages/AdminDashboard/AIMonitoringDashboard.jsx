@@ -7,8 +7,12 @@ const AIMonitoringDashboard = () => {
 
   if (loading) return <div className="p-8 text-center text-gray-500">Loading AI Observability Data...</div>;
 
-  const usage = aiData?.usage || { totalTokens: 0, totalCost: 0, avgLatency: 0 };
-  const reliability = aiData?.reliability || { errorRate: 0, totalFailures: 0 };
+  const usage = aiData?.usage || {};
+  const reliability = aiData?.reliability || {};
+  const totalTokens = Number(usage.totalTokens) || 0;
+  const totalCost = Number(usage.totalCost) || 0;
+  const avgLatency = Number(usage.avgLatency) || 0;
+  const errorRate = Number(reliability.errorRate) || 0;
 
   return (
     <div className="p-6 max-w-7xl mx-auto space-y-6">
@@ -31,7 +35,7 @@ const AIMonitoringDashboard = () => {
             </div>
           </div>
           <div className="text-3xl font-bold text-gray-900 dark:text-white">
-            {usage.totalTokens.toLocaleString()}
+            {totalTokens.toLocaleString()}
           </div>
         </div>
 
@@ -43,7 +47,7 @@ const AIMonitoringDashboard = () => {
             </div>
           </div>
           <div className="text-3xl font-bold text-gray-900 dark:text-white">
-            ${usage.totalCost.toFixed(2)}
+            ${totalCost.toFixed(2)}
           </div>
         </div>
 
@@ -55,7 +59,7 @@ const AIMonitoringDashboard = () => {
             </div>
           </div>
           <div className="text-3xl font-bold text-gray-900 dark:text-white">
-            {Math.round(usage.avgLatency)} ms
+            {Math.round(avgLatency)} ms
           </div>
         </div>
 
@@ -67,7 +71,7 @@ const AIMonitoringDashboard = () => {
             </div>
           </div>
           <div className="text-3xl font-bold text-red-500">
-            {reliability.errorRate.toFixed(2)}%
+            {errorRate.toFixed(2)}%
           </div>
         </div>
       </div>

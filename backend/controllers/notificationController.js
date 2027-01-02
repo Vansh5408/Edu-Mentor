@@ -1,17 +1,55 @@
 const notificationService = require('../services/notificationService');
 const responseFormatter = require('../utils/responseFormatter');
+const AppError = require('../utils/AppError');
+
+const pickFields = (source, allowedFields) => {
+  const result = {};
+  if (!source || typeof source !== 'object') return result;
+  for (const key of allowedFields) {
+    if (Object.prototype.hasOwnProperty.call(source, key) && source[key] !== undefined) {
+      result[key] = source[key];
+    }
+  }
+  return result;
+};
+
+const NOTIFICATION_FIELDS = [
+  'title',
+  'message',
+  'type',
+  'priority',
+  'targetUser',
+  'relatedCourse',
+  'relatedQuiz',
+  'relatedAssignment'
+];
+
+const ANNOUNCEMENT_FIELDS = [
+  'title',
+  'description',
+  'audience',
+  'targetCourse',
+  'startDate',
+  'endDate',
+  'isPinned',
+  'status'
+];
 
 const getUserNotifications = async (req, res) => {
-  const limit = parseInt(req.query.limit) || 50;
+  const parsed = parseInt(req.query.limit, 10);
+  const limit = Number.isFinite(parsed) && parsed > 0 ? Math.min(parsed, 200) : 50;
   const notifications = await notificationService.getUserNotifications(req.user.id, limit);
   res.status(200).json(responseFormatter.success('Notifications fetched', notifications));
 };
 
 const createNotification = async (req, res) => {
-  const notification = await notificationService.createNotification({
-    ...req.body,
-    createdBy: req.user.id
-  });
+  const role = (req.user.role || '').toLowerCase();
+  if (!['admin', 'teacher'].includes(role)) {
+    throw new AppError('Forbidden: insufficient role to create notifications', 403);
+  }
+  const payload = pickFields(req.body, NOTIFICATION_FIELDS);
+  payload.createdBy = req.user.id;
+  const notification = await notificationService.createNotification(payload);
   res.status(201).json(responseFormatter.success('Notification created', notification));
 };
 
@@ -37,10 +75,13 @@ const getAnnouncements = async (req, res) => {
 };
 
 const createAnnouncement = async (req, res) => {
-  const announcement = await notificationService.createAnnouncement({
-    ...req.body,
-    createdBy: req.user.id
-  });
+  const role = (req.user.role || '').toLowerCase();
+  if (role !== 'admin') {
+    throw new AppError('Forbidden: admin access required to create announcements', 403);
+  }
+  const payload = pickFields(req.body, ANNOUNCEMENT_FIELDS);
+  payload.createdBy = req.user.id;
+  const announcement = await notificationService.createAnnouncement(payload);
   res.status(201).json(responseFormatter.success('Announcement created', announcement));
 };
 

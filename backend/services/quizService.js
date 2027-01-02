@@ -31,7 +31,7 @@ const updateQuiz = async (teacherId, quizId, updateData) => {
   const quiz = await Quiz.findOneAndUpdate(
     { _id: quizId, createdBy: teacherId },
     updateData,
-    { new: true, runValidators: true }
+    { returnDocument: 'after', runValidators: true }
   );
   if (!quiz) throw new AppError('Quiz not found or unauthorized', 404);
   return quiz;
@@ -64,7 +64,7 @@ const getQuizQuestions = async (quizId) => {
 
 const updateQuestion = async (teacherId, questionId, updateData) => {
   
-  const question = await Question.findByIdAndUpdate(questionId, updateData, { new: true });
+  const question = await Question.findByIdAndUpdate(questionId, updateData, { returnDocument: 'after', runValidators: true });
   if (!question) throw new AppError('Question not found', 404);
   return question;
 };

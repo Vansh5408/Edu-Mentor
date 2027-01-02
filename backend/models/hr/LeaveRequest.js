@@ -18,4 +18,4 @@ const leaveRequestSchema = new mongoose.Schema({
   comments: String
 }, { timestamps: true });
 
-module.exports = mongoose.models.LeaveRequest || mongoose.model('LeaveRequest', leaveRequestSchema);
+module.exports = mongoose.models.HRLeaveRequest || mongoose.model('HRLeaveRequest', leaveRequestSchema);

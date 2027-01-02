@@ -3,6 +3,23 @@ import { useMonitoring } from '../../context/MonitoringContext';
 import { Link } from 'react-router-dom';
 import { Activity, ShieldCheck, Zap, AlertCircle, TrendingUp, Users, Server, AlertTriangle } from 'lucide-react';
 
+const StatCard = ({ title, value, icon, to, trend }) => (
+  <Link to={to} className="bg-white dark:bg-gray-800 p-6 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 hover:shadow-md transition-shadow group">
+    <div className="flex justify-between items-start mb-4">
+      <div className="text-gray-500 font-medium">{title}</div>
+      <div className="text-gray-400 group-hover:text-blue-500 transition-colors">{icon}</div>
+    </div>
+    <div className="text-3xl font-bold text-gray-900 dark:text-white mb-2">{value}</div>
+    {trend && <div className="text-sm text-green-500 flex items-center"><TrendingUp className="w-3 h-3 mr-1" /> {trend}</div>}
+  </Link>
+);
+
+const formatTime = (value) => {
+  if (!value) return '—';
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleTimeString();
+};
+
 const PlatformCommandCenter = () => {
   const { dashboardData, loading } = useMonitoring();
 
@@ -10,17 +27,11 @@ const PlatformCommandCenter = () => {
   if (!dashboardData) return <div className="p-8 text-center text-red-500">Failed to load platform data.</div>;
 
   const { health, activeIncidents, businessStats } = dashboardData;
-
-  const StatCard = ({ title, value, icon, to, trend }) => (
-    <Link to={to} className="bg-white dark:bg-gray-800 p-6 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 hover:shadow-md transition-shadow group">
-      <div className="flex justify-between items-start mb-4">
-        <div className="text-gray-500 font-medium">{title}</div>
-        <div className="text-gray-400 group-hover:text-blue-500 transition-colors">{icon}</div>
-      </div>
-      <div className="text-3xl font-bold text-gray-900 dark:text-white mb-2">{value}</div>
-      {trend && <div className="text-sm text-green-500 flex items-center"><TrendingUp className="w-3 h-3 mr-1" /> {trend}</div>}
-    </Link>
-  );
+  const safeIncidents = Array.isArray(activeIncidents) ? activeIncidents : [];
+  const totalUsers = businessStats?.metrics?.totalUsers;
+  const apiLatency = dashboardData?.performance?.p95LatencyMs;
+  const servicesMap = health?.components && typeof health.components === 'object' ? Object.values(health.components) : [];
+  const healthyServicesCount = servicesMap.filter((c) => c?.status === 'Healthy').length;
 
   return (
     <div className="p-6 max-w-7xl mx-auto space-y-6">
@@ -47,30 +58,27 @@ const PlatformCommandCenter = () => {
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         <StatCard 
           title="Active Students" 
-          value={(businessStats?.metrics?.totalUsers || 0).toLocaleString()} 
+          value={totalUsers != null ? Number(totalUsers).toLocaleString() : '—'} 
           icon={<Users className="w-6 h-6" />}
           to="/admin/monitoring/business"
-          trend="+12% this month"
         />
         <StatCard 
           title="API Latency (p95)" 
-          value="124ms" 
+          value={apiLatency != null ? `${Math.round(Number(apiLatency))}ms` : '—'} 
           icon={<Zap className="w-6 h-6 text-yellow-500" />}
           to="/admin/monitoring/performance"
-          trend="-15ms vs yesterday"
         />
         <StatCard 
           title="Active Incidents" 
-          value={activeIncidents?.length || 0} 
-          icon={activeIncidents?.length > 0 ? <AlertTriangle className="w-6 h-6 text-red-500" /> : <ShieldCheck className="w-6 h-6 text-green-500" />}
+          value={safeIncidents.length} 
+          icon={safeIncidents.length > 0 ? <AlertTriangle className="w-6 h-6 text-red-500" /> : <ShieldCheck className="w-6 h-6 text-green-500" />}
           to="/admin/monitoring/incidents"
         />
         <StatCard 
-          title="Microservices" 
-          value="24 / 24" 
+          title="Healthy Components" 
+          value={servicesMap.length > 0 ? `${healthyServicesCount} / ${servicesMap.length}` : '—'} 
           icon={<Server className="w-6 h-6" />}
           to="/admin/monitoring/health"
-          trend="All services operational"
         />
       </div>
 
@@ -81,19 +89,19 @@ const PlatformCommandCenter = () => {
             <Link to="/admin/monitoring/incidents" className="text-sm text-blue-600 font-medium">View All</Link>
           </div>
           <div className="space-y-4">
-            {activeIncidents?.length === 0 ? (
+            {safeIncidents.length === 0 ? (
               <div className="p-8 text-center text-gray-500 border border-dashed border-gray-200 dark:border-gray-700 rounded-xl">
                 No active incidents. Systems are operating normally.
               </div>
             ) : (
-              activeIncidents?.map(incident => (
-                <div key={incident._id} className="p-4 rounded-xl border border-red-100 bg-red-50/50 dark:bg-red-900/10 dark:border-red-900/30 flex justify-between items-center">
+              safeIncidents.map((incident, idx) => (
+                <div key={incident._id || idx} className="p-4 rounded-xl border border-red-100 bg-red-50/50 dark:bg-red-900/10 dark:border-red-900/30 flex justify-between items-center">
                   <div>
                     <h3 className="font-bold text-gray-900 dark:text-white flex items-center">
                       <span className="px-2 py-0.5 bg-red-100 text-red-700 text-xs rounded font-bold mr-3">{incident.severity}</span>
                       {incident.title}
                     </h3>
-                    <p className="text-sm text-gray-500 mt-1">Status: {incident.status} • Started {new Date(incident.startedAt).toLocaleTimeString()}</p>
+                    <p className="text-sm text-gray-500 mt-1">Status: {incident.status} • Started {formatTime(incident.startedAt)}</p>
                   </div>
                   <Link to={`/admin/monitoring/incidents/${incident._id}`} className="px-4 py-2 bg-white dark:bg-gray-800 border shadow-sm rounded-lg text-sm font-medium hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors">
                     Manage

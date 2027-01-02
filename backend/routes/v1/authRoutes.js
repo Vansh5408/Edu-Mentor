@@ -29,6 +29,7 @@ router.post('/change-password', authMiddleware, changePasswordValidator, validat
 
 router.get('/verify-email', authController.verifyEmail);
 router.post('/verify-email', authController.verifyEmail);
+router.post('/resend-verification', forgotPasswordValidator, validateRequest, authController.resendVerification);
 router.get('/me', authMiddleware, authController.getMe);
 
 module.exports = router;

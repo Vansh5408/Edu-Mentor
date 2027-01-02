@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useCallback } from 'react';
 import api from "../services/apiClient";
-import { useAuth } from "../contexts/AuthContext";
+import { extractApiError } from "../utils/roleUtils";
 
 const ERPContext = createContext(null);
 
@@ -11,9 +11,8 @@ export const useERP = () => {
 };
 
 export const ERPProvider = ({ children }) => {
-  const { user } = useAuth();
   const [studentProfile, setStudentProfile] = useState(null);
-  const [attendance, setAttendance] = useState([]);
+  const [attendance] = useState([]);
   const [timetable, setTimetable] = useState([]);
   const [calendar, setCalendar] = useState([]);
   const [fees, setFees] = useState([]);
@@ -25,51 +24,51 @@ export const ERPProvider = ({ children }) => {
     setLoading(true);
     try {
       const res = await api.get(`/erp/students/profile/${studentId}`);
-      setStudentProfile(res.data.data);
-    } catch (err) { setError(err.message); }
+      setStudentProfile(res?.data?.data ?? null);
+    } catch (err) { setError(extractApiError(err, 'Failed to fetch student profile')); }
     finally { setLoading(false); }
   }, []);
 
   const fetchTimetable = useCallback(async (className, section) => {
     try {
-      const res = await api.get(`/erp/timetable?class=${className}&section=${section}`);
-      setTimetable(res.data.data);
-    } catch (err) { setError(err.message); }
+      const res = await api.get('/erp/timetable', { params: { class: className, section } });
+      setTimetable(Array.isArray(res?.data?.data) ? res.data.data : []);
+    } catch (err) { setError(extractApiError(err, 'Failed to fetch timetable')); }
   }, []);
 
   const fetchCalendar = useCallback(async () => {
     try {
       const res = await api.get('/erp/calendar');
-      setCalendar(res.data.data);
-    } catch (err) { setError(err.message); }
+      setCalendar(Array.isArray(res?.data?.data) ? res.data.data : []);
+    } catch (err) { setError(extractApiError(err, 'Failed to fetch calendar')); }
   }, []);
 
   const fetchFees = useCallback(async () => {
     try {
       const res = await api.get('/erp/fees');
-      setFees(res.data.data);
-    } catch (err) { setError(err.message); }
+      setFees(Array.isArray(res?.data?.data) ? res.data.data : []);
+    } catch (err) { setError(extractApiError(err, 'Failed to fetch fees')); }
   }, []);
 
   const fetchAnnouncements = useCallback(async () => {
     try {
       const res = await api.get('/erp/announcements');
-      setAnnouncements(res.data.data);
-    } catch (err) { setError(err.message); }
+      setAnnouncements(Array.isArray(res?.data?.data) ? res.data.data : []);
+    } catch (err) { setError(extractApiError(err, 'Failed to fetch announcements')); }
   }, []);
 
   const markAttendance = async (data) => {
     try {
       const res = await api.post('/erp/attendance', data);
       return res.data;
-    } catch (err) { setError(err.message); throw err; }
+    } catch (err) { setError(extractApiError(err, 'Failed to mark attendance')); throw err; }
   };
 
   const scheduleMeeting = async (data) => {
     try {
       const res = await api.post('/erp/meetings', data);
       return res.data;
-    } catch (err) { setError(err.message); throw err; }
+    } catch (err) { setError(extractApiError(err, 'Failed to schedule meeting')); throw err; }
   };
 
   const value = {

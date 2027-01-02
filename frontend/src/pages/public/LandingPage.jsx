@@ -150,11 +150,13 @@ const LandingPage = () => {
   const [selectedOption, setSelectedOption] = useState(null);
   const [courses, setCourses] = useState([]);
   const [coursesLoaded, setCoursesLoaded] = useState(false);
+  const [coursesError, setCoursesError] = useState('');
 
   useEffect(() => {
     let active = true;
     const loadFeaturedCourses = async () => {
       try {
+        setCoursesError('');
         const res = await courseApi.getAllCourses({ limit: 3 });
         const payload = res.data?.data ?? res.data;
         const list = Array.isArray(payload?.courses)
@@ -165,8 +167,11 @@ const LandingPage = () => {
         if (active) {
           setCourses(list.slice(0, 3));
         }
-      } catch {
-        // Keep public landing page fast and clean if backend is offline during preview
+      } catch (err) {
+        if (active) {
+          setCourses([]);
+          setCoursesError(err?.response?.data?.message || 'Featured courses are temporarily unavailable.');
+        }
       } finally {
         if (active) setCoursesLoaded(true);
       }
@@ -499,7 +504,24 @@ const LandingPage = () => {
               </Link>
             </div>
 
-            {coursesLoaded && courses.length > 0 ? (
+            {!coursesLoaded ? (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-7">
+                {[1, 2, 3].map((n) => (
+                  <div key={n} className="bg-slate-50 rounded-2xl border border-slate-200 h-72 animate-pulse" />
+                ))}
+              </div>
+            ) : coursesError ? (
+              <div className="rounded-2xl border border-amber-200 bg-amber-50 p-8 text-center">
+                <p className="text-amber-900 font-semibold mb-2">{coursesError}</p>
+                <p className="text-sm text-amber-800 mb-4">You can still browse the catalog or try again shortly.</p>
+                <Link
+                  to="/courses"
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-bold hover:bg-indigo-700"
+                >
+                  Open Course Catalog <FiArrowRight />
+                </Link>
+              </div>
+            ) : courses.length > 0 ? (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7">
                 {courses.map((course) => (
                   <CourseCard
@@ -517,24 +539,16 @@ const LandingPage = () => {
                 ))}
               </div>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-7">
-                {[
-                  { title: 'CBSE Class 10 Mathematics Mastery', board: 'CBSE', cls: '10', subject: 'Mathematics', chapters: 14, teacher: 'Dr. Sharma', rating: 4.9 },
-                  { title: 'ICSE Class 10 Physics & Electricity', board: 'ICSE', cls: '10', subject: 'Physics', chapters: 12, teacher: 'Prof. Verma', rating: 4.8 },
-                  { title: 'Class 12 Organic Chemistry Complete', board: 'CBSE', cls: '12', subject: 'Chemistry', chapters: 16, teacher: 'Dr. Mehta', rating: 4.9 },
-                ].map((sample) => (
-                  <CourseCard
-                    key={sample.title}
-                    title={sample.title}
-                    board={sample.board}
-                    className={sample.cls}
-                    subject={sample.subject}
-                    chapterCount={sample.chapters}
-                    teacher={sample.teacher}
-                    rating={sample.rating}
-                    to={`/courses?board=${sample.board}&class=${sample.cls}&subject=${encodeURIComponent(sample.subject)}`}
-                  />
-                ))}
+              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-10 text-center">
+                <FiBookOpen className="mx-auto text-4xl text-slate-300 mb-3" />
+                <h3 className="text-lg font-bold text-slate-900 mb-1">No featured courses published yet</h3>
+                <p className="text-sm text-slate-600 mb-4">Browse the full catalog or launch a practice quiz right away.</p>
+                <Link
+                  to="/courses"
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-bold hover:bg-indigo-700"
+                >
+                  Explore Catalog <FiArrowRight />
+                </Link>
               </div>
             )}
           </div>
@@ -606,7 +620,7 @@ const LandingPage = () => {
             <div className="rounded-3xl bg-gradient-to-r from-indigo-600 via-violet-600 to-blue-600 p-8 sm:p-12 text-white flex flex-col md:flex-row items-center justify-between gap-8 shadow-xl shadow-indigo-200/70">
               <div className="text-center md:text-left">
                 <h2 className="text-2xl sm:text-3xl font-extrabold mb-3">
-                  Are You a passionate educator?
+                  Are You a Passionate Educator?
                 </h2>
                 <p className="text-indigo-100 max-w-xl text-sm sm:text-base">
                   Create CBSE &amp; ICSE courses, author chapter-wise question banks, publish quizzes, and analyze student mastery effortlessly.

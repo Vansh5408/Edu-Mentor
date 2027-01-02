@@ -1,21 +1,65 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { useOperations } from '../../../context/OperationsContext';
 
+const formatTime = (value) => {
+    if (!value) return 'N/A';
+    const dt = new Date(value);
+    return Number.isNaN(dt.getTime()) ? 'N/A' : dt.toLocaleTimeString();
+};
+
+const formatDateTime = (value) => {
+    if (!value) return 'N/A';
+    const dt = new Date(value);
+    return Number.isNaN(dt.getTime()) ? 'N/A' : dt.toLocaleString();
+};
+
 const OperationsDashboard = () => {
-    const { health, fetchHealth, incidents, fetchIncidents, loading } = useOperations();
+    const { health, fetchHealth, incidents, fetchIncidents, loading, error } = useOperations();
+    const consecutiveErrorsRef = useRef(0);
+    const intervalRef = useRef(null);
 
     useEffect(() => {
+        consecutiveErrorsRef.current = 0;
         fetchHealth();
         fetchIncidents();
-        
-        
-        const interval = setInterval(fetchHealth, 30000);
-        return () => clearInterval(interval);
+
+        intervalRef.current = setInterval(() => {
+            if (consecutiveErrorsRef.current >= 3) {
+                clearInterval(intervalRef.current);
+                intervalRef.current = null;
+                return;
+            }
+            fetchHealth();
+        }, 30000);
+
+        return () => {
+            if (intervalRef.current) {
+                clearInterval(intervalRef.current);
+                intervalRef.current = null;
+            }
+        };
     }, [fetchHealth, fetchIncidents]);
+
+    useEffect(() => {
+        if (error) {
+            consecutiveErrorsRef.current += 1;
+            if (consecutiveErrorsRef.current >= 3 && intervalRef.current) {
+                clearInterval(intervalRef.current);
+                intervalRef.current = null;
+            }
+        } else if (health) {
+            consecutiveErrorsRef.current = 0;
+        }
+    }, [error, health]);
 
     if (loading && !health) return <div className="p-6">Loading SRE Dashboard...</div>;
 
-    const activeIncidents = incidents.filter(i => i.status !== 'Resolved');
+    const safeIncidents = Array.isArray(incidents) ? incidents : [];
+    const activeIncidents = safeIncidents.filter(i => i.status !== 'Resolved');
+
+    const apiAvailability = health?.slos?.apiAvailability;
+    const dbUptime = health?.slos?.dbUptime;
+    const p99Latency = health?.slos?.p99LatencyMs;
 
     return (
         <div className="p-6 max-w-7xl mx-auto space-y-6">
@@ -26,6 +70,12 @@ const OperationsDashboard = () => {
                 </div>
             </div>
 
+            {error && (
+                <div className="p-4 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm font-medium">
+                    Unable to refresh platform health metrics: {error}
+                </div>
+            )}
+
             {}
             <div className={`p-4 rounded-lg flex items-center justify-between shadow-sm ${health?.overallStatus === 'Healthy' ? 'bg-green-50 border border-green-200' : 'bg-red-50 border border-red-200'}`}>
                 <div className="flex items-center">
@@ -33,7 +83,7 @@ const OperationsDashboard = () => {
                     <span className="font-bold text-lg">{health?.overallStatus === 'Healthy' ? 'All Systems Operational' : 'Active System Degradation'}</span>
                 </div>
                 <div className="text-sm text-gray-500">
-                    Last Checked: {health ? new Date(health.timestamp).toLocaleTimeString() : 'N/A'}
+                    Last Checked: {health ? formatTime(health.timestamp) : 'N/A'}
                 </div>
             </div>
 
@@ -59,7 +109,7 @@ const OperationsDashboard = () => {
                                             <h3 className="font-bold text-red-900">{inc.title}</h3>
                                             <p className="text-sm text-red-700 mt-1">{inc.severity} - {inc.status}</p>
                                         </div>
-                                        <span className="text-xs text-gray-500">{new Date(inc.startedAt).toLocaleString()}</span>
+                                        <span className="text-xs text-gray-500">{formatDateTime(inc.startedAt)}</span>
                                     </div>
                                 </div>
                             ))}
@@ -74,30 +124,30 @@ const OperationsDashboard = () => {
                     <div>
                         <div className="flex justify-between text-sm mb-1">
                             <span className="font-semibold text-gray-700">API Availability (30d)</span>
-                            <span className="font-bold text-green-600">99.98%</span>
+                            <span className="font-bold text-gray-700">{apiAvailability !== undefined ? `${apiAvailability}%` : 'N/A'}</span>
                         </div>
                         <div className="w-full bg-gray-200 rounded-full h-2">
-                            <div className="bg-green-500 h-2 rounded-full" style={{width: '99.98%'}}></div>
+                            <div className="bg-green-500 h-2 rounded-full" style={{width: `${apiAvailability !== undefined ? Math.min(100, Math.max(0, Number(apiAvailability) || 0)) : 0}%`}}></div>
                         </div>
                     </div>
 
                     <div>
                         <div className="flex justify-between text-sm mb-1">
                             <span className="font-semibold text-gray-700">Database Uptime (30d)</span>
-                            <span className="font-bold text-green-600">99.99%</span>
+                            <span className="font-bold text-gray-700">{dbUptime !== undefined ? `${dbUptime}%` : 'N/A'}</span>
                         </div>
                         <div className="w-full bg-gray-200 rounded-full h-2">
-                            <div className="bg-green-500 h-2 rounded-full" style={{width: '99.99%'}}></div>
+                            <div className="bg-green-500 h-2 rounded-full" style={{width: `${dbUptime !== undefined ? Math.min(100, Math.max(0, Number(dbUptime) || 0)) : 0}%`}}></div>
                         </div>
                     </div>
 
                     <div className="pt-4 border-t">
                         <div className="flex justify-between text-sm mb-1">
                             <span className="font-semibold text-gray-700">P99 Latency</span>
-                            <span className="font-bold text-yellow-600">145ms</span>
+                            <span className="font-bold text-gray-700">{p99Latency !== undefined ? `${p99Latency}ms` : 'N/A'}</span>
                         </div>
                         <div className="w-full bg-gray-200 rounded-full h-2">
-                            <div className="bg-yellow-500 h-2 rounded-full" style={{width: '60%'}}></div>
+                            <div className="bg-yellow-500 h-2 rounded-full" style={{width: `${p99Latency !== undefined ? Math.min(100, Math.max(0, (Number(p99Latency) || 0) / 5)) : 0}%`}}></div>
                         </div>
                     </div>
                 </div>

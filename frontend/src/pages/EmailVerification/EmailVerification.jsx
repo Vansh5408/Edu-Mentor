@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useLocation, Link } from 'react-router-dom';
 import { FiCheckCircle, FiXCircle } from 'react-icons/fi';
-import apiClient from '../../services/apiClient';
+import authService from '../../services/authService';
 import Button from '../../components/Button/Button';
 import { extractApiError } from '../../utils/roleUtils';
 
@@ -25,7 +25,7 @@ const EmailVerification = () => {
       }
 
       try {
-        await apiClient.get('/auth/verify-email', { params: { token } });
+        await authService.verifyEmail(token);
         if (active) {
           setStatus('success');
           setMessage('Your email has been verified! You can now sign in to EduMentor.');

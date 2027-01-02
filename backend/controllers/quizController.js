@@ -92,6 +92,9 @@ const getAllQuizzes = async (req, res) => {
     filter.status = 'Active';
   } else if (!isAdmin(req) && req.query.mine === 'true') {
     filter.createdBy = getUserId(req);
+  } else if (!isAdmin(req) && req.query.published === 'false') {
+    filter.published = false;
+    filter.createdBy = getUserId(req);
   } else if (!isAdmin(req) && req.query.published === undefined) {
     // Teachers see all published quizzes plus their own drafts
     filter.$or = [{ published: true }, { createdBy: new mongoose.Types.ObjectId(getUserId(req)) }];
@@ -141,20 +144,28 @@ const getAllQuizzes = async (req, res) => {
     Quiz.countDocuments(filter)
   ]);
 
-  // Attach question counts efficiently in one aggregation
+  // Attach deduplicated question counts efficiently in one aggregation
   const quizIds = quizzes.map((q) => q._id);
   const counts = quizIds.length > 0
     ? await Question.aggregate([
         { $match: { quizRef: { $in: quizIds }, isActive: true } },
-        { $group: { _id: '$quizRef', count: { $sum: 1 } } }
+        { $group: { _id: '$quizRef', questionIds: { $addToSet: '$_id' } } }
       ])
     : [];
-  const countMap = new Map(counts.map((c) => [c._id.toString(), c.count]));
+  const directIdsMap = new Map(
+    counts.map((c) => [c._id.toString(), (c.questionIds || []).map((id) => id.toString())])
+  );
 
-  const enriched = quizzes.map((q) => ({
-    ...q,
-    questionCount: (q.questionIds?.length || 0) + (countMap.get(q._id.toString()) || 0)
-  }));
+  const enriched = quizzes.map((q) => {
+    const uniqueIds = new Set((q.questionIds || []).map((id) => id.toString()));
+    for (const dId of directIdsMap.get(q._id.toString()) || []) {
+      uniqueIds.add(dId);
+    }
+    return {
+      ...q,
+      questionCount: uniqueIds.size
+    };
+  });
 
   res.status(200).json({
     success: true,
@@ -191,6 +202,8 @@ const getQuizzesForCourse = async (req, res) => {
   if (!isTeacherOrAdmin(req)) {
     filter.status = 'Active';
     filter.published = true;
+  } else if (!isAdmin(req)) {
+    filter.$or = [{ status: 'Active', published: true }, { createdBy: getUserId(req) }];
   }
   const quizzes = await Quiz.find(filter).sort({ createdAt: -1 }).lean();
   res.status(200).json(responseFormatter.success('Quizzes fetched', quizzes));
@@ -203,12 +216,18 @@ const getQuizById = async (req, res) => {
   const quiz = await Quiz.findById(req.params.id).lean();
   if (!quiz) throw new NotFoundError('Quiz not found');
 
-  if (!isTeacherOrAdmin(req) && (!quiz.published || quiz.status !== 'Active')) {
+  const isPublished = quiz.published && quiz.status === 'Active';
+  const isOwner = quiz.createdBy && String(quiz.createdBy) === String(getUserId(req));
+  if (!isPublished && !isAdmin(req) && !isOwner) {
     throw new ForbiddenError('Quiz is not currently published');
   }
 
-  const directCount = await Question.countDocuments({ quizRef: quiz._id, isActive: true });
-  const questionCount = (quiz.questionIds?.length || 0) + directCount;
+  const directQuestions = await Question.find({ quizRef: quiz._id, isActive: true }).select('_id').lean();
+  const uniqueIds = new Set((quiz.questionIds || []).map((id) => id.toString()));
+  for (const dq of directQuestions) {
+    uniqueIds.add(dq._id.toString());
+  }
+  const questionCount = uniqueIds.size;
 
   res.status(200).json(responseFormatter.success('Quiz fetched', { ...quiz, questionCount }));
 };
@@ -220,7 +239,7 @@ const updateQuiz = async (req, res) => {
   const existing = await Quiz.findById(req.params.id);
   if (!existing) throw new NotFoundError('Quiz not found');
 
-  if (!isAdmin(req) && existing.createdBy.toString() !== String(getUserId(req))) {
+  if (!isAdmin(req) && (!existing.createdBy || String(existing.createdBy) !== String(getUserId(req)))) {
     throw new ForbiddenError('Unauthorized to update this quiz');
   }
 
@@ -248,7 +267,7 @@ const deleteQuiz = async (req, res) => {
   const existing = await Quiz.findById(req.params.id);
   if (!existing) throw new NotFoundError('Quiz not found');
 
-  if (!isAdmin(req) && existing.createdBy.toString() !== String(getUserId(req))) {
+  if (!isAdmin(req) && (!existing.createdBy || String(existing.createdBy) !== String(getUserId(req)))) {
     throw new ForbiddenError('Unauthorized to delete this quiz');
   }
 
@@ -266,7 +285,7 @@ const addQuestion = async (req, res) => {
   const quiz = await Quiz.findById(req.params.quizId);
   if (!quiz) throw new NotFoundError('Quiz not found');
 
-  if (!isAdmin(req) && quiz.createdBy.toString() !== String(getUserId(req))) {
+  if (!isAdmin(req) && (!quiz.createdBy || String(quiz.createdBy) !== String(getUserId(req)))) {
     throw new ForbiddenError('Unauthorized to modify this quiz');
   }
 
@@ -275,6 +294,13 @@ const addQuestion = async (req, res) => {
     if (!isValidObjectId(req.body.questionId)) throw new BadRequestError('Invalid questionId');
     const existingQ = await Question.findById(req.body.questionId);
     if (!existingQ) throw new NotFoundError('Question not found');
+    if (
+      !isAdmin(req) &&
+      !existingQ.isActive &&
+      (!existingQ.createdBy || String(existingQ.createdBy) !== String(getUserId(req)))
+    ) {
+      throw new ForbiddenError('Unauthorized to link this question');
+    }
     await Quiz.findByIdAndUpdate(quiz._id, { $addToSet: { questionIds: existingQ._id } });
     return res.status(201).json(responseFormatter.success('Existing question linked to quiz', existingQ));
   }
@@ -306,7 +332,9 @@ const getQuizQuestions = async (req, res) => {
   if (!quiz) throw new NotFoundError('Quiz not found');
 
   const teacherOrAdmin = isTeacherOrAdmin(req);
-  if (!teacherOrAdmin && (!quiz.published || quiz.status !== 'Active')) {
+  const isPublished = quiz.published && quiz.status === 'Active';
+  const isOwner = quiz.createdBy && String(quiz.createdBy) === String(getUserId(req));
+  if (!isPublished && !isAdmin(req) && !isOwner) {
     throw new ForbiddenError('Quiz is not currently published');
   }
 
@@ -331,14 +359,17 @@ const updateQuestion = async (req, res) => {
   const existing = await Question.findById(req.params.id);
   if (!existing) throw new NotFoundError('Question not found');
 
-  if (!isAdmin(req) && existing.createdBy && existing.createdBy.toString() !== String(getUserId(req))) {
+  if (!isAdmin(req) && (!existing.createdBy || String(existing.createdBy) !== String(getUserId(req)))) {
     throw new ForbiddenError('Unauthorized to update this question');
   }
 
+  const existingObj = existing.toObject();
+  delete existingObj.correctAnswer;
   const merged = {
-    ...existing.toObject(),
+    ...existingObj,
     ...req.body,
-    options: req.body.options ?? existing.options.map((o) => ({ text: o.text, isCorrect: o.isCorrect }))
+    options: req.body.options ?? existing.options.map((o) => ({ text: o.text, isCorrect: o.isCorrect })),
+    correctAnswer: req.body.correctAnswer
   };
   const normalized = normalizeQuestionInput(merged);
   const question = await Question.findByIdAndUpdate(
@@ -357,7 +388,7 @@ const deleteQuestion = async (req, res) => {
   const existing = await Question.findById(req.params.id);
   if (!existing) throw new NotFoundError('Question not found');
 
-  if (!isAdmin(req) && existing.createdBy && existing.createdBy.toString() !== String(getUserId(req))) {
+  if (!isAdmin(req) && (!existing.createdBy || String(existing.createdBy) !== String(getUserId(req)))) {
     throw new ForbiddenError('Unauthorized to delete this question');
   }
 
@@ -373,7 +404,7 @@ const getQuizAnalytics = async (req, res) => {
   const quiz = await Quiz.findById(req.params.quizId).lean();
   if (!quiz) throw new NotFoundError('Quiz not found');
 
-  if (!isAdmin(req) && quiz.createdBy.toString() !== String(getUserId(req))) {
+  if (!isAdmin(req) && (!quiz.createdBy || String(quiz.createdBy) !== String(getUserId(req)))) {
     throw new ForbiddenError('Unauthorized to view analytics for this quiz');
   }
 

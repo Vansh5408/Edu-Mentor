@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Outlet, useParams, Link } from 'react-router-dom';
-import { FiChevronLeft, FiCheckCircle, FiPlayCircle } from 'react-icons/fi';
+import { FiChevronLeft, FiPlayCircle } from 'react-icons/fi';
 import apiClient from '../../../services/apiClient';
 import LoadingState from '../components/LoadingState';
 
@@ -8,19 +8,28 @@ const LearningLayout = () => {
   const { courseId } = useParams();
   const [chapters, setChapters] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
   useEffect(() => {
+    let active = true;
     const fetchCurriculum = async () => {
+      setLoading(true);
+      setError('');
       try {
         const res = await apiClient.get(`/courses/${courseId}/chapters`);
-        setChapters(res.data.data || []);
+        const rawChapters = res?.data?.data;
+        if (active) setChapters(Array.isArray(rawChapters) ? rawChapters : []);
       } catch (err) {
-        console.error(err);
+        if (active) {
+          setError(err?.response?.data?.message || err?.message || 'Unable to load course curriculum.');
+          setChapters([]);
+        }
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
     fetchCurriculum();
+    return () => { active = false; };
   }, [courseId]);
 
   if (loading) return <LoadingState message="Loading course curriculum..." />;
@@ -37,7 +46,9 @@ const LearningLayout = () => {
         </div>
         
         <div className="flex-1 overflow-y-auto scrollbar-hide p-4 space-y-4">
-          {chapters.length === 0 ? (
+          {error ? (
+            <p className="text-rose-600 text-sm">{error}</p>
+          ) : chapters.length === 0 ? (
             <p className="text-gray-500 text-sm">No curriculum found.</p>
           ) : (
             chapters.map((chap, idx) => (

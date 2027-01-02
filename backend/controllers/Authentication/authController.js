@@ -11,6 +11,7 @@ const emailService = require('../../services/emailService');
 const asyncWrapper = require('../../utils/asyncWrapper');
 const formatResponse = require('../../utils/responseFormatter');
 const ApiError = require('../../utils/ApiError');
+const logger = require('../../utils/logger');
 const {
   normalizeRole,
   getUserModelByRole,
@@ -108,7 +109,10 @@ const pickRegistrationFields = (body, role) => {
   return payload;
 };
 
+const getBody = (req) => (req.body && typeof req.body === 'object' ? req.body : {});
+
 const performRegistration = async (body, role) => {
+  const safeBody = body && typeof body === 'object' ? body : {};
   const canonicalRole = normalizeRole(role);
   if (PRIVILEGED_ROLES.has(canonicalRole)) {
     throw new ApiError(403, 'Admin self-registration is forbidden');
@@ -118,7 +122,7 @@ const performRegistration = async (body, role) => {
   }
 
   const Model = getUserModelByRole(canonicalRole);
-  const payload = pickRegistrationFields(body, canonicalRole);
+  const payload = pickRegistrationFields(safeBody, canonicalRole);
 
   if (!payload.fullName || !payload.email || !payload.password) {
     throw new ApiError(400, 'Full name, email, and password are required');
@@ -126,7 +130,7 @@ const performRegistration = async (body, role) => {
 
   const existingUser = await Model.findOne({ email: payload.email }).lean();
   if (existingUser) {
-    throw new ApiError(400, 'Email already in use');
+    throw new ApiError(409, 'Email already in use');
   }
 
   // Ensure Parent password is also hashed with bcryptjs (12 rounds)
@@ -135,64 +139,120 @@ const performRegistration = async (body, role) => {
     payload.password = await bcrypt.hash(payload.password, salt);
   }
 
-  payload.emailVerified = process.env.NODE_ENV === 'development';
+  const env = process.env.NODE_ENV;
+  const autoVerifyInProd = env === 'production' && process.env.AUTO_VERIFY_EMAIL === 'true';
+  payload.emailVerified = env === 'development' || autoVerifyInProd;
   payload.status = 'Active';
 
-  const user = await Model.create(payload);
-
-  const rawVerifyToken = crypto.randomBytes(32).toString('hex');
-  await EmailVerificationToken.create({
-    token: hashToken(rawVerifyToken),
-    user: user._id,
-    userModel: canonicalRole,
-    expiresAt: new Date(Date.now() + VERIFY_TOKEN_TTL_MS)
-  });
-
+  let user;
   try {
-    await emailService.sendVerificationEmail(user.email, rawVerifyToken, canonicalRole);
-    await emailService.sendWelcomeEmail(user.email, user.fullName || user.name);
+    user = await Model.create(payload);
   } catch (err) {
-    if (process.env.NODE_ENV !== 'test') {
-      console.error(`Failed to send registration emails to ${user.email}:`, err.message);
+    if (err && err.code === 11000) {
+      throw new ApiError(409, 'Email already in use');
     }
+    throw err;
   }
 
-  return sanitizeUser(user);
+  let emailVerificationSent = false;
+  if (!user.emailVerified) {
+    const rawVerifyToken = crypto.randomBytes(32).toString('hex');
+    await EmailVerificationToken.create({
+      token: hashToken(rawVerifyToken),
+      user: user._id,
+      userModel: canonicalRole,
+      expiresAt: new Date(Date.now() + VERIFY_TOKEN_TTL_MS)
+    });
+
+    if (env === 'test') {
+      emailVerificationSent = false;
+    } else if (!emailService.isConfigured()) {
+      logger.error(
+        `Registration created unverified ${canonicalRole} (${user.email}) while email service is not configured. Set BREVO_API_KEY + EMAIL_FROM (or AUTO_VERIFY_EMAIL=true) to avoid locking out users.`
+      );
+    } else {
+      try {
+        emailVerificationSent = Boolean(
+          await emailService.sendVerificationEmail(user.email, rawVerifyToken, canonicalRole, {
+            retries: 1,
+            timeoutMs: 6000
+          })
+        );
+      } catch (err) {
+        logger.error(`Failed to send verification email to ${user.email}: ${err.message}`);
+      }
+      // Welcome email is non-critical — send asynchronously without blocking registration
+      emailService
+        .sendWelcomeEmail(user.email, user.fullName || user.name)
+        .catch((err) => logger.warn(`Failed to send welcome email to ${user.email}: ${err.message}`));
+    }
+  } else if (env !== 'test' && emailService.isConfigured()) {
+    emailService
+      .sendWelcomeEmail(user.email, user.fullName || user.name)
+      .catch((err) => logger.warn(`Failed to send welcome email to ${user.email}: ${err.message}`));
+  }
+
+  return {
+    user: sanitizeUser(user),
+    emailVerificationSent,
+    emailVerificationRequired: !user.emailVerified
+  };
 };
 
 const register = asyncWrapper(async (req, res) => {
-  const requestedRole = req.body && req.body.role ? normalizeRole(req.body.role) : 'Student';
+  const body = getBody(req);
+  const requestedRole = body.role ? normalizeRole(body.role) : 'Student';
   if (PRIVILEGED_ROLES.has(requestedRole)) {
     throw new ApiError(403, 'Admin self-registration is forbidden');
   }
-  const user = await performRegistration(req.body, requestedRole);
-  return formatResponse(res, 201, true, `${requestedRole} registered successfully. Please verify email.`, {
-    userId: user._id,
-    user
+  const result = await performRegistration(body, requestedRole);
+  const msg = result.emailVerificationRequired
+    ? `${requestedRole} registered successfully. Please verify email.`
+    : `${requestedRole} registered successfully.`;
+  return formatResponse(res, 201, true, msg, {
+    userId: result.user._id,
+    user: result.user,
+    emailVerificationSent: result.emailVerificationSent,
+    emailVerificationRequired: result.emailVerificationRequired
   });
 });
 
 const registerStudent = asyncWrapper(async (req, res) => {
-  const user = await performRegistration(req.body, 'Student');
-  return formatResponse(res, 201, true, 'Student registered successfully. Please verify email.', {
-    userId: user._id,
-    user
+  const result = await performRegistration(getBody(req), 'Student');
+  const msg = result.emailVerificationRequired
+    ? 'Student registered successfully. Please verify email.'
+    : 'Student registered successfully.';
+  return formatResponse(res, 201, true, msg, {
+    userId: result.user._id,
+    user: result.user,
+    emailVerificationSent: result.emailVerificationSent,
+    emailVerificationRequired: result.emailVerificationRequired
   });
 });
 
 const registerTeacher = asyncWrapper(async (req, res) => {
-  const user = await performRegistration(req.body, 'Teacher');
-  return formatResponse(res, 201, true, 'Teacher registered successfully. Please verify email.', {
-    userId: user._id,
-    user
+  const result = await performRegistration(getBody(req), 'Teacher');
+  const msg = result.emailVerificationRequired
+    ? 'Teacher registered successfully. Please verify email.'
+    : 'Teacher registered successfully.';
+  return formatResponse(res, 201, true, msg, {
+    userId: result.user._id,
+    user: result.user,
+    emailVerificationSent: result.emailVerificationSent,
+    emailVerificationRequired: result.emailVerificationRequired
   });
 });
 
 const registerParent = asyncWrapper(async (req, res) => {
-  const user = await performRegistration(req.body, 'Parent');
-  return formatResponse(res, 201, true, 'Parent registered successfully. Please verify email.', {
-    userId: user._id,
-    user
+  const result = await performRegistration(getBody(req), 'Parent');
+  const msg = result.emailVerificationRequired
+    ? 'Parent registered successfully. Please verify email.'
+    : 'Parent registered successfully.';
+  return formatResponse(res, 201, true, msg, {
+    userId: result.user._id,
+    user: result.user,
+    emailVerificationSent: result.emailVerificationSent,
+    emailVerificationRequired: result.emailVerificationRequired
   });
 });
 
@@ -222,8 +282,9 @@ const findUserForLogin = async (email, role) => {
 };
 
 const login = asyncWrapper(async (req, res) => {
-  const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
-  const { password, role } = req.body;
+  const body = getBody(req);
+  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+  const { password, role } = body;
   const ip = req.ip;
   const userAgent = req.headers['user-agent'];
 
@@ -244,7 +305,11 @@ const login = asyncWrapper(async (req, res) => {
 
   if (!user.emailVerified) {
     await recordLoginAttempt(email, ip, userAgent, false, 'Email not verified');
-    throw new ApiError(403, 'Please verify your email first');
+    const msg =
+      process.env.NODE_ENV === 'production' && !emailService.isConfigured()
+        ? 'Please verify your email first. Email delivery is currently unavailable — please contact support.'
+        : 'Please verify your email first';
+    throw new ApiError(403, msg);
   }
 
   if (user.status !== 'Active') {
@@ -339,8 +404,9 @@ const refresh = asyncWrapper(async (req, res) => {
 });
 
 const forgotPassword = asyncWrapper(async (req, res) => {
-  const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
-  const { role } = req.body;
+  const body = getBody(req);
+  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+  const { role } = body;
   const genericMessage = 'If an account exists with that email, a password reset link has been sent.';
 
   const targetRoles = role
@@ -359,12 +425,10 @@ const forgotPassword = asyncWrapper(async (req, res) => {
         expiresAt: new Date(Date.now() + RESET_TOKEN_TTL_MS)
       });
 
-      try {
-        await emailService.sendPasswordResetEmail(user.email, rawToken, entry.role);
-      } catch (err) {
-        if (process.env.NODE_ENV !== 'test') {
-          console.error(`Failed to send password reset email to ${user.email}:`, err.message);
-        }
+      if (process.env.NODE_ENV !== 'test' && emailService.isConfigured()) {
+        emailService
+          .sendPasswordResetEmail(user.email, rawToken, entry.role, { retries: 1, timeoutMs: 6000 })
+          .catch((err) => logger.error(`Failed to send password reset email to ${user.email}: ${err.message}`));
       }
       break;
     }
@@ -374,7 +438,7 @@ const forgotPassword = asyncWrapper(async (req, res) => {
 });
 
 const resetPassword = asyncWrapper(async (req, res) => {
-  const { token, newPassword } = req.body;
+  const { token, newPassword } = getBody(req);
   const hashed = hashToken(token);
 
   const resetTokenDoc = await PasswordResetToken.findOne({
@@ -413,7 +477,7 @@ const resetPassword = asyncWrapper(async (req, res) => {
 });
 
 const changePassword = asyncWrapper(async (req, res) => {
-  const { oldPassword, newPassword } = req.body;
+  const { oldPassword, newPassword } = getBody(req);
   const canonicalRole = normalizeRole(req.user.role);
   const Model = getUserModelByRole(canonicalRole);
   if (!Model) throw new ApiError(400, 'Invalid role');
@@ -494,6 +558,55 @@ const getMe = asyncWrapper(async (req, res) => {
   return formatResponse(res, 200, true, 'Profile fetched', { user: sanitizeUser(user) });
 });
 
+const resendVerification = asyncWrapper(async (req, res) => {
+  const body = getBody(req);
+  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+  const { role } = body;
+  if (!email) {
+    throw new ApiError(400, 'Email is required');
+  }
+
+  if (process.env.NODE_ENV !== 'test' && !emailService.isConfigured()) {
+    throw new ApiError(503, 'Email verification service is currently unavailable. Please contact support.');
+  }
+
+  const genericMessage = 'If an unverified account exists with that email, a verification link has been sent.';
+  const targetRoles = role
+    ? [{ role: normalizeRole(role), Model: getUserModelByRole(role) }].filter((e) => e.Model)
+    : ROLE_MODEL_LIST.filter((e) => SELF_REGISTER_ROLES.has(e.role));
+
+  let emailVerificationSent = false;
+  for (const entry of targetRoles) {
+    const user = await entry.Model.findOne({ email }).lean();
+    if (user && user.status === 'Active' && !user.emailVerified) {
+      const rawToken = crypto.randomBytes(32).toString('hex');
+      await EmailVerificationToken.deleteMany({ user: user._id, userModel: entry.role });
+      await EmailVerificationToken.create({
+        token: hashToken(rawToken),
+        user: user._id,
+        userModel: entry.role,
+        expiresAt: new Date(Date.now() + VERIFY_TOKEN_TTL_MS)
+      });
+
+      if (process.env.NODE_ENV !== 'test') {
+        try {
+          emailVerificationSent = Boolean(
+            await emailService.sendVerificationEmail(user.email, rawToken, entry.role, {
+              retries: 1,
+              timeoutMs: 6000
+            })
+          );
+        } catch (err) {
+          logger.error(`Failed to resend verification email to ${user.email}: ${err.message}`);
+        }
+      }
+      break;
+    }
+  }
+
+  return formatResponse(res, 200, true, genericMessage, { emailVerificationSent });
+});
+
 module.exports = {
   register,
   registerStudent,
@@ -507,5 +620,6 @@ module.exports = {
   resetPassword,
   changePassword,
   verifyEmail,
+  resendVerification,
   getMe
 };

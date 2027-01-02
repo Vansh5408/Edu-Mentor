@@ -33,7 +33,8 @@ export default defineConfig({
       srcDir: 'src',
       filename: 'sw.js',
       injectManifest: {
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}']
+        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+        globIgnores: ['**/dash.all.min-*.js', '**/hls-*.js', '**/dash.all.min.js', '**/hls.js']
       }
     })
   ],

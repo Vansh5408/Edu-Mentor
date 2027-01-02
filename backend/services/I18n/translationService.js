@@ -31,12 +31,13 @@ class TranslationService {
     static async translateDynamicContent(entityId, entityType, field, language, originalText, userId) {
     
     
-    const mockTranslation = `[${language.toUpperCase()}] ${originalText}`;
+    const safeLang = typeof language === 'string' ? language.toUpperCase() : '';
+    const mockTranslation = `[${safeLang}] ${originalText}`;
     
     const localized = await LocalizedContent.findOneAndUpdate(
       { entityId, entityType, language, field },
       { translatedValue: mockTranslation, status: 'Auto', updatedBy: userId },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: 'after', runValidators: true }
     );
     
     return localized;

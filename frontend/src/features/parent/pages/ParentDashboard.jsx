@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useParent } from '../contexts/ParentContext';
 import ChildOverview from './ChildOverview';
-import { FiLink, FiPlus, FiLogOut } from 'react-icons/fi';
+import { FiPlus, FiLogOut } from 'react-icons/fi';
 import { useAuth } from '../../../contexts/AuthContext';
 import { useNavigate } from 'react-router-dom';
 
@@ -14,7 +14,7 @@ const ParentDashboard = () => {
 
   useEffect(() => {
     fetchChildren();
-  }, []);
+  }, [fetchChildren]);
 
   const handleLink = async (e) => {
     e.preventDefault();
@@ -63,21 +63,25 @@ const ParentDashboard = () => {
 
         <div className="flex-1 overflow-y-auto p-4 space-y-2">
           <h2 className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-4">My Children</h2>
-          {childrenList.map(child => (
+          {childrenList.map(child => {
+            const childName = child.fullName || child.name || 'Student';
+            const childClass = child.classLevel || child.class || '—';
+            return (
             <button 
               key={child._id}
               onClick={() => handleSelectChild(child)}
               className={`w-full text-left p-4 rounded-2xl flex items-center gap-4 transition-all ${selectedChild?._id === child._id ? 'bg-blue-600 text-white shadow-md' : 'bg-white text-gray-700 border border-gray-100 hover:bg-gray-50'}`}
             >
               <div className="w-10 h-10 bg-white/20 rounded-full flex items-center justify-center font-bold">
-                {child.fullName.charAt(0)}
+                {(child.fullName || child.name || '?').charAt(0).toUpperCase()}
               </div>
               <div className="flex-1 overflow-hidden">
-                <p className="font-bold truncate">{child.fullName}</p>
-                <p className={`text-xs truncate ${selectedChild?._id === child._id ? 'text-blue-200' : 'text-gray-400'}`}>Class {child.class}</p>
+                <p className="font-bold truncate">{childName}</p>
+                <p className={`text-xs truncate ${selectedChild?._id === child._id ? 'text-blue-200' : 'text-gray-400'}`}>Class {childClass}</p>
               </div>
             </button>
-          ))}
+            );
+          })}
           {childrenList.length === 0 && !showLink && (
             <div className="text-center text-gray-400 text-sm mt-8">No children linked yet.</div>
           )}

@@ -1,19 +1,53 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useLibrary } from '../../../context/LibraryContext';
+
+const SUBJECT_OPTIONS = [
+    'Mathematics',
+    'Physics',
+    'Chemistry',
+    'Biology',
+    'Computer Science',
+    'History',
+    'Literature',
+    'Languages',
+];
 
 const ResourceExplorer = () => {
     const { searchResources, searchResults, loading } = useLibrary();
-    const [query, setQuery] = useState('');
-    const [filters, setFilters] = useState({ subject: '', difficulty: '', type: '' });
+    const [searchParams] = useSearchParams();
+    const initialSubject = searchParams.get('subject') || '';
+    const initialQuery = searchParams.get('q') || '';
+
+    const [query, setQuery] = useState(initialQuery);
+    const [filters, setFilters] = useState({ subject: initialSubject, difficulty: '', type: '' });
+    const queryRef = useRef(initialQuery);
 
     useEffect(() => {
-        searchResources({ ...filters });
+        queryRef.current = query;
+    }, [query]);
+
+    useEffect(() => {
+        const paramSubject = searchParams.get('subject') || '';
+        if (paramSubject) {
+            setFilters((prev) => (prev.subject === paramSubject ? prev : { ...prev, subject: paramSubject }));
+        }
+    }, [searchParams]);
+
+    useEffect(() => {
+        const params = { ...filters };
+        if (queryRef.current.trim()) params.q = queryRef.current.trim();
+        searchResources(params);
     }, [filters, searchResources]);
 
     const handleSearch = (e) => {
         e.preventDefault();
-        searchResources({ q: query, ...filters });
+        const params = { ...filters };
+        if (query.trim()) params.q = query.trim();
+        searchResources(params);
     };
+
+    const safeResults = Array.isArray(searchResults) ? searchResults : [];
 
     return (
         <div className="flex h-[calc(100vh-64px)] bg-gray-50">
@@ -26,12 +60,13 @@ const ResourceExplorer = () => {
                         <label className="block text-sm font-semibold text-gray-700 mb-2">Subject</label>
                         <select 
                             value={filters.subject} 
-                            onChange={(e) => setFilters({...filters, subject: e.target.value})}
+                            onChange={(e) => setFilters({ ...filters, subject: e.target.value })}
                             className="w-full border-gray-300 rounded-lg shadow-sm focus:ring-blue-500 focus:border-blue-500 p-2 border"
                         >
                             <option value="">All Subjects</option>
-                            <option value="Mathematics">Mathematics</option>
-                            <option value="Physics">Physics</option>
+                            {SUBJECT_OPTIONS.map((subj) => (
+                                <option key={subj} value={subj}>{subj}</option>
+                            ))}
                         </select>
                     </div>
 
@@ -39,7 +74,7 @@ const ResourceExplorer = () => {
                         <label className="block text-sm font-semibold text-gray-700 mb-2">Resource Type</label>
                         <select 
                             value={filters.type} 
-                            onChange={(e) => setFilters({...filters, type: e.target.value})}
+                            onChange={(e) => setFilters({ ...filters, type: e.target.value })}
                             className="w-full border-gray-300 rounded-lg shadow-sm focus:ring-blue-500 focus:border-blue-500 p-2 border"
                         >
                             <option value="">All Types</option>
@@ -53,7 +88,7 @@ const ResourceExplorer = () => {
                         <label className="block text-sm font-semibold text-gray-700 mb-2">Difficulty</label>
                         <select 
                             value={filters.difficulty} 
-                            onChange={(e) => setFilters({...filters, difficulty: e.target.value})}
+                            onChange={(e) => setFilters({ ...filters, difficulty: e.target.value })}
                             className="w-full border-gray-300 rounded-lg shadow-sm focus:ring-blue-500 focus:border-blue-500 p-2 border"
                         >
                             <option value="">Any Difficulty</option>
@@ -85,9 +120,9 @@ const ResourceExplorer = () => {
                     <div className="text-center py-12 text-gray-500">Searching Library...</div>
                 ) : (
                     <div>
-                        <div className="mb-4 text-gray-600 font-semibold">Found {searchResults.length} resources</div>
+                        <div className="mb-4 text-gray-600 font-semibold">Found {safeResults.length} resources</div>
                         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-                            {searchResults.map(resource => (
+                            {safeResults.map(resource => (
                                 <div key={resource._id} className="bg-white rounded-xl shadow-sm border border-gray-100 p-4 hover:shadow-lg transition cursor-pointer">
                                     <div className="h-32 bg-gray-100 rounded-lg mb-4 flex items-center justify-center">
                                         <span className="text-gray-400 font-bold">{resource.type}</span>

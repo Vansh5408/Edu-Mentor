@@ -2,6 +2,20 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { FiSearch, FiAlertTriangle, FiCheckCircle, FiAward } from 'react-icons/fi';
 import { certificateApi } from '../../certificates/services/certificateApi';
 
+const getSafeUrl = (url) => {
+  if (typeof url !== 'string') return null;
+  const trimmed = url.trim();
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return trimmed;
+  return null;
+};
+
+const formatDate = (value) => {
+  if (!value) return '—';
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleDateString();
+};
+
 const CertificateManagement = () => {
   const [certificates, setCertificates] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -108,7 +122,7 @@ const CertificateManagement = () => {
                     <td className="p-4 font-mono font-bold text-slate-900">{cert.certificateNumber}</td>
                     <td className="p-4 text-slate-700 font-medium">{cert.studentRef?.fullName || cert.studentRef?.name || 'Unknown'}</td>
                     <td className="p-4 text-slate-600">{cert.courseRef?.title || '—'}</td>
-                    <td className="p-4 text-slate-600">{cert.issueDate ? new Date(cert.issueDate).toLocaleDateString() : '—'}</td>
+                    <td className="p-4 text-slate-600">{formatDate(cert.issueDate)}</td>
                     <td className="p-4">
                       {cert.status === 'Valid' ? (
                         <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700">
@@ -122,9 +136,9 @@ const CertificateManagement = () => {
                     </td>
                     <td className="p-4 text-right">
                       <div className="inline-flex gap-2">
-                        {cert.certificatePdfUrl && (
+                        {getSafeUrl(cert.certificatePdfUrl) && (
                           <a
-                            href={cert.certificatePdfUrl}
+                            href={getSafeUrl(cert.certificatePdfUrl)}
                             target="_blank"
                             rel="noreferrer"
                             className="px-3 py-1.5 bg-slate-100 text-slate-700 rounded-lg text-xs font-bold hover:bg-slate-200 transition-colors"
