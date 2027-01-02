@@ -51,6 +51,11 @@ const authService = {
     return response.data;
   },
 
+  verifyEmailOtp: async (email, otp, role) => {
+    const response = await apiClient.post('/auth/verify-email', { email, otp, role });
+    return response.data;
+  },
+
   resendVerification: async (email, role) => {
     const response = await apiClient.post('/auth/resend-verification', { email, role });
     return response.data;

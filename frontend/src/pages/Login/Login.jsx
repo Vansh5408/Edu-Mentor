@@ -5,6 +5,7 @@ import { FiEye, FiEyeOff, FiCheckCircle, FiShield, FiZap, FiArrowLeft } from 're
 import { useAuth } from '../../contexts/AuthContext';
 import Input from '../../components/Input/Input';
 import Button from '../../components/Button/Button';
+import authService from '../../services/authService';
 import { extractApiError, getDashboardPathForRole, normalizeRole } from '../../utils/roleUtils';
 
 const ROLE_OPTIONS = [
@@ -37,13 +38,16 @@ const writeStorage = (key, value) => {
 const Login = () => {
   const initialRememberedEmail = readStorage(REMEMBERED_EMAIL_KEY);
   const initialRememberedRole = readStorage(REMEMBERED_ROLE_KEY);
-  const { register, handleSubmit, formState: { errors } } = useForm({
+  const { register, handleSubmit, getValues, formState: { errors } } = useForm({
     defaultValues: { email: initialRememberedEmail },
   });
   const { login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [errorMsg, setErrorMsg] = useState('');
+  const [needsVerification, setNeedsVerification] = useState(false);
+  const [resendMsg, setResendMsg] = useState('');
+  const [resending, setResending] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(Boolean(initialRememberedEmail));
@@ -52,6 +56,8 @@ const Login = () => {
   const onSubmit = async (data) => {
     setIsLoading(true);
     setErrorMsg('');
+    setNeedsVerification(false);
+    setResendMsg('');
     const trimmedEmail = data.email.trim();
     try {
       const res = await login(trimmedEmail, data.password, role);
@@ -79,9 +85,29 @@ const Login = () => {
 
       navigate(getDashboardPathForRole(actualRole), { replace: true });
     } catch (err) {
-      setErrorMsg(extractApiError(err, 'Invalid credentials. Please check your email, password, and role.'));
+      const msg = extractApiError(err, 'Invalid credentials. Please check your email, password, and role.');
+      setErrorMsg(msg);
+      setNeedsVerification(err?.response?.status === 403 && /verify your email/i.test(msg));
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const handleResendVerification = async () => {
+    const email = (getValues('email') || '').trim().toLowerCase();
+    if (!/^\S+@\S+\.\S+$/.test(email)) {
+      setErrorMsg('Enter a valid email address above to resend verification.');
+      return;
+    }
+    setResending(true);
+    setResendMsg('');
+    try {
+      const res = await authService.resendVerification(email, role);
+      setResendMsg(res?.message || 'Verification email sent! Please check your inbox.');
+    } catch (err) {
+      setErrorMsg(extractApiError(err, 'Could not resend verification email.'));
+    } finally {
+      setResending(false);
     }
   };
 
@@ -230,9 +256,30 @@ const Login = () => {
               {errorMsg && (
                 <div
                   role="alert"
-                  className="rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm font-medium text-red-700"
+                  className="rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm font-medium text-red-700 space-y-2"
                 >
-                  {errorMsg}
+                  <p>{errorMsg}</p>
+                  {needsVerification && (
+                    <div className="flex items-center justify-between gap-2 text-xs pt-1 border-t border-red-200/70">
+                      <button
+                        type="button"
+                        disabled={resending}
+                        onClick={handleResendVerification}
+                        className="font-bold text-indigo-700 hover:underline disabled:opacity-50"
+                      >
+                        {resending ? 'Sending...' : 'Resend verification email'}
+                      </button>
+                      <Link to="/verify-email" className="font-semibold text-red-700 hover:underline">
+                        Enter OTP code
+                      </Link>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {resendMsg && (
+                <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-sm font-medium text-emerald-700">
+                  {resendMsg}
                 </div>
               )}
 

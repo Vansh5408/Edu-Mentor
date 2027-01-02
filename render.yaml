@@ -30,8 +30,6 @@ services:
         sync: false
       - key: BACKEND_URL
         sync: false
-      - key: AUTO_VERIFY_EMAIL
-        sync: false
       - key: CLOUDINARY_CLOUD_NAME
         sync: false
       - key: CLOUDINARY_API_KEY
@@ -40,8 +38,10 @@ services:
         sync: false
       - key: BREVO_API_KEY
         sync: false
-      - key: EMAIL_FROM
+      - key: BREVO_SENDER_EMAIL
         sync: false
+      - key: BREVO_SENDER_NAME
+        value: EduMentor
       - key: GROQ_API_KEY
         sync: false
       - key: SENTRY_DSN

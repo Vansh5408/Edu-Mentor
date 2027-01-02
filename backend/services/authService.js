@@ -7,7 +7,7 @@ const PasswordResetToken = require('../models/Tokens/PasswordResetToken');
 const EmailVerificationToken = require('../models/Tokens/EmailVerificationToken');
 const { hashPassword, comparePassword } = require('../utils/passwordHelper');
 const { generateToken, verifyToken } = require('../utils/jwtHelper');
-const { getJwtSecret, getRefreshSecret } = require('../middlewares/authMiddleware');
+const { getJwtSecret, getRefreshSecret, hashToken } = require('../middlewares/authMiddleware');
 const emailService = require('./emailService');
 const crypto = require('crypto');
 const ApiError = require('../utils/ApiError');
@@ -30,19 +30,16 @@ class AuthService {
 
     const hashedPassword = await hashPassword(data.password);
     
-    // In development mode, auto-verify the email so developers can log in immediately
-    const isDev = process.env.NODE_ENV === 'development';
     const user = await repo.create({ 
       ...data, 
       password: hashedPassword, 
       role,
-      emailVerified: isDev
+      emailVerified: false
     });
 
-    
     const token = crypto.randomBytes(32).toString('hex');
-    await EmailVerificationToken.create({
-      token,
+    const tokenDoc = await EmailVerificationToken.create({
+      token: hashToken(token),
       user: user._id,
       userModel: role,
       expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000) 
@@ -50,9 +47,12 @@ class AuthService {
 
     try {
       await emailService.sendVerificationEmail(user.email, token, role);
-      await emailService.sendWelcomeEmail(user.email, user.fullName || user.name);
     } catch (err) {
-      console.error(`Failed to send registration emails to ${user.email}:`, err.message);
+      await Promise.allSettled([
+        EmailVerificationToken.findByIdAndDelete(tokenDoc._id),
+        repo.deleteById ? repo.deleteById(user._id) : Promise.resolve()
+      ]);
+      throw err;
     }
     return user;
   }
@@ -168,15 +168,20 @@ class AuthService {
   }
 
   async verifyEmail(token) {
-    const verifyToken = await EmailVerificationToken.findOne({ token }).populate('user');
+    const verifyToken = await EmailVerificationToken.findOne({
+      token: hashToken(token),
+      expiresAt: { $gt: new Date() }
+    });
     if (!verifyToken) {
       throw new ApiError(400, 'Invalid or expired token');
     }
 
     const repo = this._getRepository(verifyToken.userModel);
-    await repo.updateById(verifyToken.user._id, { emailVerified: true });
-
+    const user = await repo.updateById(verifyToken.user, { emailVerified: true });
     await EmailVerificationToken.findByIdAndDelete(verifyToken._id);
+    if (user && process.env.NODE_ENV !== 'test') {
+      await emailService.sendWelcomeEmail(user.email, user.fullName || user.name);
+    }
   }
 
   async getMe(userId, role) {

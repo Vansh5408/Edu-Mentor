@@ -44,8 +44,10 @@ const errorHandler = (err, req, res, next) => {
     message = 'Invalid JSON payload';
   }
 
+  const safeUrl = (req.originalUrl || req.url || '').replace(/([?&](?:token|otp)=)[^&]+/gi, '$1[REDACTED]');
+
   if (statusCode >= 500) {
-    logger.error(`${req.method} ${req.originalUrl} -> ${statusCode}: ${message}`, {
+    logger.error(`${req.method} ${safeUrl} -> ${statusCode}: ${message}`, {
       name: err.name,
       stack: err.stack,
     });
@@ -53,7 +55,7 @@ const errorHandler = (err, req, res, next) => {
       message = 'Internal server error';
     }
   } else if (process.env.NODE_ENV !== 'test') {
-    logger.warn(`${req.method} ${req.originalUrl} -> ${statusCode}: ${message}`);
+    logger.warn(`${req.method} ${safeUrl} -> ${statusCode}: ${message}`);
   }
 
   return formatResponse(res, statusCode, false, message, data);

@@ -116,11 +116,21 @@ app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use(cookieParser());
 app.use(compression());
 
+morgan.token('safe-url', (req) => {
+  const raw = req.originalUrl || req.url || '';
+  return raw.replace(/([?&](?:token|otp)=)[^&]+/gi, '$1[REDACTED]');
+});
+
 if (!isTest) {
   app.use(
-    morgan(isProd ? 'combined' : 'dev', {
-      stream: { write: (message) => logger.info(message.trim()) },
-    })
+    morgan(
+      isProd
+        ? ':remote-addr - :remote-user [:date[clf]] ":method :safe-url HTTP/:http-version" :status :res[content-length] ":referrer" ":user-agent"'
+        : ':method :safe-url :status :response-time ms - :res[content-length]',
+      {
+        stream: { write: (message) => logger.info(message.trim()) },
+      }
+    )
   );
 }
 

@@ -15,6 +15,7 @@ const logger = require('../../utils/logger');
 const {
   normalizeRole,
   getUserModelByRole,
+  getJwtSecret,
   signAccessToken,
   signRefreshToken,
   verifyRefreshToken,
@@ -32,9 +33,32 @@ const SALT_ROUNDS = 12;
 const BCRYPT_HASH_RE = /^\$2[aby]\$\d{2}\$.{53}$/;
 const REFRESH_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const VERIFY_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
+const VERIFY_OTP_TTL_MS = 10 * 60 * 1000;
+const RESEND_COOLDOWN_MS = 60 * 1000;
+const RESEND_WINDOW_MS = 60 * 60 * 1000;
+const MAX_RESENDS_PER_WINDOW = 5;
+const MAX_OTP_ATTEMPTS = 5;
 const RESET_TOKEN_TTL_MS = 15 * 60 * 1000;
+const OTP_RE = /^\d{6}$/;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PRIVILEGED_ROLES = new Set(['Admin', 'SuperAdmin', 'Institute Owner']);
 const SELF_REGISTER_ROLES = new Set(['Student', 'Teacher', 'Parent']);
+
+const generateOtp = () => crypto.randomInt(100000, 1000000).toString();
+
+const hashOtp = (otp, userId) =>
+  crypto
+    .createHmac('sha256', getJwtSecret())
+    .update(`${String(userId)}:${String(otp)}`)
+    .digest('hex');
+
+const safeHashEquals = (expectedHex, actualHex) => {
+  if (typeof expectedHex !== 'string' || typeof actualHex !== 'string') return false;
+  const a = Buffer.from(expectedHex, 'hex');
+  const b = Buffer.from(actualHex, 'hex');
+  if (a.length === 0 || a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+};
 
 const ROLE_MODEL_LIST = [
   { role: 'Student', Model: Student },
@@ -140,8 +164,7 @@ const performRegistration = async (body, role) => {
   }
 
   const env = process.env.NODE_ENV;
-  const autoVerifyInProd = env === 'production' && process.env.AUTO_VERIFY_EMAIL === 'true';
-  payload.emailVerified = env === 'development' || autoVerifyInProd;
+  payload.emailVerified = false;
   payload.status = 'Active';
 
   let user;
@@ -154,48 +177,49 @@ const performRegistration = async (body, role) => {
     throw err;
   }
 
-  let emailVerificationSent = false;
-  if (!user.emailVerified) {
-    const rawVerifyToken = crypto.randomBytes(32).toString('hex');
-    await EmailVerificationToken.create({
-      token: hashToken(rawVerifyToken),
-      user: user._id,
-      userModel: canonicalRole,
-      expiresAt: new Date(Date.now() + VERIFY_TOKEN_TTL_MS)
-    });
+  const rawVerifyToken = crypto.randomBytes(32).toString('hex');
+  const rawOtp = generateOtp();
+  const now = new Date();
+  const verificationDoc = await EmailVerificationToken.create({
+    token: hashToken(rawVerifyToken),
+    otpHash: hashOtp(rawOtp, user._id),
+    otpExpiresAt: new Date(now.getTime() + VERIFY_OTP_TTL_MS),
+    attempts: 0,
+    lastSentAt: now,
+    resendCount: 0,
+    resendWindowStart: now,
+    user: user._id,
+    userModel: canonicalRole,
+    expiresAt: new Date(now.getTime() + VERIFY_TOKEN_TTL_MS)
+  });
 
-    if (env === 'test') {
-      emailVerificationSent = false;
-    } else if (!emailService.isConfigured()) {
-      logger.error(
-        `Registration created unverified ${canonicalRole} (${user.email}) while email service is not configured. Set BREVO_API_KEY + EMAIL_FROM (or AUTO_VERIFY_EMAIL=true) to avoid locking out users.`
+  let emailVerificationSent = false;
+  if (env !== 'test') {
+    try {
+      const delivery = await emailService.sendVerificationEmail(
+        user.email,
+        rawVerifyToken,
+        canonicalRole,
+        { otp: rawOtp, retries: 2, timeoutMs: 10000 }
       );
-    } else {
-      try {
-        emailVerificationSent = Boolean(
-          await emailService.sendVerificationEmail(user.email, rawVerifyToken, canonicalRole, {
-            retries: 1,
-            timeoutMs: 6000
-          })
-        );
-      } catch (err) {
-        logger.error(`Failed to send verification email to ${user.email}: ${err.message}`);
+      emailVerificationSent = Boolean(delivery && delivery.sent);
+      if (!emailVerificationSent) {
+        throw new ApiError(502, 'Verification email could not be delivered.');
       }
-      // Welcome email is non-critical — send asynchronously without blocking registration
-      emailService
-        .sendWelcomeEmail(user.email, user.fullName || user.name)
-        .catch((err) => logger.warn(`Failed to send welcome email to ${user.email}: ${err.message}`));
+    } catch (err) {
+      // Roll back newly created unverified account & token so retries are never blocked by 409
+      await Promise.allSettled([
+        EmailVerificationToken.findByIdAndDelete(verificationDoc._id),
+        Model.findByIdAndDelete(user._id)
+      ]);
+      throw err;
     }
-  } else if (env !== 'test' && emailService.isConfigured()) {
-    emailService
-      .sendWelcomeEmail(user.email, user.fullName || user.name)
-      .catch((err) => logger.warn(`Failed to send welcome email to ${user.email}: ${err.message}`));
   }
 
   return {
     user: sanitizeUser(user),
     emailVerificationSent,
-    emailVerificationRequired: !user.emailVerified
+    emailVerificationRequired: true
   };
 };
 
@@ -305,11 +329,7 @@ const login = asyncWrapper(async (req, res) => {
 
   if (!user.emailVerified) {
     await recordLoginAttempt(email, ip, userAgent, false, 'Email not verified');
-    const msg =
-      process.env.NODE_ENV === 'production' && !emailService.isConfigured()
-        ? 'Please verify your email first. Email delivery is currently unavailable — please contact support.'
-        : 'Please verify your email first';
-    throw new ApiError(403, msg);
+    throw new ApiError(403, 'Please verify your email before signing in.');
   }
 
   if (user.status !== 'Active') {
@@ -418,17 +438,23 @@ const forgotPassword = asyncWrapper(async (req, res) => {
     if (user && user.status === 'Active') {
       const rawToken = crypto.randomBytes(32).toString('hex');
       await PasswordResetToken.deleteMany({ user: user._id, userModel: entry.role });
-      await PasswordResetToken.create({
+      const resetDoc = await PasswordResetToken.create({
         token: hashToken(rawToken),
         user: user._id,
         userModel: entry.role,
         expiresAt: new Date(Date.now() + RESET_TOKEN_TTL_MS)
       });
 
-      if (process.env.NODE_ENV !== 'test' && emailService.isConfigured()) {
-        emailService
-          .sendPasswordResetEmail(user.email, rawToken, entry.role, { retries: 1, timeoutMs: 6000 })
-          .catch((err) => logger.error(`Failed to send password reset email to ${user.email}: ${err.message}`));
+      if (process.env.NODE_ENV !== 'test') {
+        try {
+          await emailService.sendPasswordResetEmail(user.email, rawToken, entry.role, {
+            retries: 2,
+            timeoutMs: 10000
+          });
+        } catch (err) {
+          await PasswordResetToken.findByIdAndDelete(resetDoc._id);
+          throw err;
+        }
       }
       break;
     }
@@ -509,42 +535,159 @@ const changePassword = asyncWrapper(async (req, res) => {
 });
 
 const verifyEmail = asyncWrapper(async (req, res) => {
-  const rawToken = (req.query && req.query.token) || (req.body && req.body.token);
-  if (!rawToken || typeof rawToken !== 'string') {
-    throw new ApiError(400, 'Verification token is required');
+  const body = getBody(req);
+  const rawToken = (req.query && req.query.token) || body.token;
+  const rawEmail = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+  const rawOtp = body.otp !== undefined && body.otp !== null ? String(body.otp).trim() : '';
+  const now = new Date();
+
+  let targetUserId = null;
+  let targetUserModel = null;
+
+  if (rawToken) {
+    if (typeof rawToken !== 'string' || rawToken.length < 16) {
+      throw new ApiError(400, 'Invalid or expired verification token');
+    }
+
+    const verifyTokenDoc = await EmailVerificationToken.findOne({
+      token: hashToken(rawToken)
+    });
+
+    if (!verifyTokenDoc) {
+      throw new ApiError(400, 'Invalid or expired verification token');
+    }
+
+    if (verifyTokenDoc.expiresAt <= now) {
+      await EmailVerificationToken.findByIdAndDelete(verifyTokenDoc._id);
+      throw new ApiError(400, 'Verification link has expired. Please request a new verification email.');
+    }
+
+    targetUserId = verifyTokenDoc.user;
+    targetUserModel = verifyTokenDoc.userModel;
+  } else if (rawEmail || rawOtp) {
+    if (!EMAIL_RE.test(rawEmail)) {
+      throw new ApiError(400, 'Please enter a valid email address');
+    }
+    if (!OTP_RE.test(rawOtp)) {
+      throw new ApiError(400, 'Please enter a valid 6-digit verification code');
+    }
+
+    const targetRoles = body.role
+      ? [{ role: normalizeRole(body.role), Model: getUserModelByRole(body.role) }].filter((e) => e.Model)
+      : ROLE_MODEL_LIST.filter((e) => SELF_REGISTER_ROLES.has(e.role));
+
+    if (targetRoles.length === 0) {
+      throw new ApiError(400, 'Invalid role');
+    }
+
+    const matches = [];
+    for (const entry of targetRoles) {
+      const found = await entry.Model.findOne({ email: rawEmail }).select('_id email emailVerified status').lean();
+      if (found) matches.push({ user: found, role: entry.role });
+    }
+
+    if (matches.length > 1) {
+      throw new ApiError(400, 'Multiple accounts found for this email. Please specify your role.');
+    }
+    if (matches.length === 0) {
+      throw new ApiError(400, 'Invalid or expired verification code');
+    }
+
+    const matched = matches[0];
+    if (matched.user.emailVerified) {
+      throw new ApiError(409, 'Email is already verified. Please sign in.');
+    }
+
+    const tokenDoc = await EmailVerificationToken.findOne({
+      user: matched.user._id,
+      userModel: matched.role
+    }).select('+otpHash');
+
+    if (!tokenDoc || !tokenDoc.otpHash) {
+      throw new ApiError(400, 'Verification code not found or expired. Please request a new verification email.');
+    }
+
+    if (!tokenDoc.otpExpiresAt || tokenDoc.otpExpiresAt <= now) {
+      throw new ApiError(400, 'Verification code has expired. Please request a new verification email.');
+    }
+
+    if ((tokenDoc.attempts || 0) >= MAX_OTP_ATTEMPTS) {
+      await EmailVerificationToken.findByIdAndDelete(tokenDoc._id);
+      throw new ApiError(429, 'Too many invalid verification attempts. Please request a new verification email.');
+    }
+
+    const expectedHash = hashOtp(rawOtp, matched.user._id);
+    if (!safeHashEquals(expectedHash, tokenDoc.otpHash)) {
+      const updatedDoc = await EmailVerificationToken.findByIdAndUpdate(
+        tokenDoc._id,
+        { $inc: { attempts: 1 } },
+        { returnDocument: 'after' }
+      );
+      if (updatedDoc && updatedDoc.attempts >= MAX_OTP_ATTEMPTS) {
+        await EmailVerificationToken.findByIdAndDelete(tokenDoc._id);
+        throw new ApiError(429, 'Too many invalid verification attempts. Please request a new verification email.');
+      }
+      throw new ApiError(400, 'Invalid verification code.');
+    }
+
+    targetUserId = matched.user._id;
+    targetUserModel = matched.role;
+  } else {
+    throw new ApiError(400, 'Verification token or email with 6-digit OTP is required');
   }
 
-  const verifyTokenDoc = await EmailVerificationToken.findOne({
-    token: hashToken(rawToken),
-    expiresAt: { $gt: new Date() }
-  });
-
-  if (!verifyTokenDoc) {
-    throw new ApiError(400, 'Invalid or expired token');
-  }
-
-  const Model = getUserModelByRole(verifyTokenDoc.userModel);
+  const Model = getUserModelByRole(targetUserModel);
   if (!Model) {
-    await EmailVerificationToken.findByIdAndDelete(verifyTokenDoc._id);
+    await EmailVerificationToken.deleteMany({ user: targetUserId, userModel: targetUserModel });
     throw new ApiError(400, 'Invalid verification token');
   }
 
-  const updated = await Model.findByIdAndUpdate(
-    verifyTokenDoc.user,
+  const updated = await Model.findOneAndUpdate(
+    { _id: targetUserId, emailVerified: false },
     { emailVerified: true },
     { returnDocument: 'after' }
   );
+
   if (!updated) {
-    await EmailVerificationToken.findByIdAndDelete(verifyTokenDoc._id);
+    await EmailVerificationToken.deleteMany({ user: targetUserId, userModel: targetUserModel });
+    const existing = await Model.findById(targetUserId).select('emailVerified').lean();
+    if (existing && existing.emailVerified) {
+      throw new ApiError(409, 'Email is already verified. Please sign in.');
+    }
     throw new ApiError(404, 'User not found');
   }
 
   await EmailVerificationToken.deleteMany({
-    user: verifyTokenDoc.user,
-    userModel: verifyTokenDoc.userModel
+    user: targetUserId,
+    userModel: targetUserModel
   });
 
-  return formatResponse(res, 200, true, 'Email verified successfully');
+  // Send welcome email ONLY after successful verification (never during registration)
+  let welcomeEmailSent = false;
+  let welcomeEmailError = null;
+  if (process.env.NODE_ENV !== 'test') {
+    try {
+      const delivery = await emailService.sendWelcomeEmail(
+        updated.email,
+        updated.fullName || updated.name,
+        { retries: 1, timeoutMs: 10000 }
+      );
+      welcomeEmailSent = Boolean(delivery && delivery.sent);
+    } catch (err) {
+      welcomeEmailError = err.message || 'Welcome email could not be delivered.';
+      logger.error(`Verification succeeded but welcome email failed for user ${updated._id}: ${err.message}`);
+    }
+  }
+
+  const message = welcomeEmailError
+    ? 'Email verified successfully. You can now sign in, though we could not deliver the welcome email.'
+    : 'Email verified successfully. You can now sign in.';
+
+  return formatResponse(res, 200, true, message, {
+    emailVerified: true,
+    welcomeEmailSent,
+    ...(welcomeEmailError ? { welcomeEmailWarning: welcomeEmailError } : {})
+  });
 });
 
 const getMe = asyncWrapper(async (req, res) => {
@@ -562,49 +705,123 @@ const resendVerification = asyncWrapper(async (req, res) => {
   const body = getBody(req);
   const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
   const { role } = body;
-  if (!email) {
-    throw new ApiError(400, 'Email is required');
+  if (!EMAIL_RE.test(email)) {
+    throw new ApiError(400, 'A valid email is required');
   }
 
-  if (process.env.NODE_ENV !== 'test' && !emailService.isConfigured()) {
-    throw new ApiError(503, 'Email verification service is currently unavailable. Please contact support.');
-  }
-
-  const genericMessage = 'If an unverified account exists with that email, a verification link has been sent.';
   const targetRoles = role
-    ? [{ role: normalizeRole(role), Model: getUserModelByRole(role) }].filter((e) => e.Model)
+    ? [{ role: normalizeRole(role), Model: getUserModelByRole(role) }].filter((e) => e.Model && SELF_REGISTER_ROLES.has(e.role))
     : ROLE_MODEL_LIST.filter((e) => SELF_REGISTER_ROLES.has(e.role));
 
-  let emailVerificationSent = false;
-  for (const entry of targetRoles) {
-    const user = await entry.Model.findOne({ email }).lean();
-    if (user && user.status === 'Active' && !user.emailVerified) {
-      const rawToken = crypto.randomBytes(32).toString('hex');
-      await EmailVerificationToken.deleteMany({ user: user._id, userModel: entry.role });
-      await EmailVerificationToken.create({
-        token: hashToken(rawToken),
-        user: user._id,
-        userModel: entry.role,
-        expiresAt: new Date(Date.now() + VERIFY_TOKEN_TTL_MS)
-      });
+  if (targetRoles.length === 0) {
+    throw new ApiError(400, 'Invalid role');
+  }
 
-      if (process.env.NODE_ENV !== 'test') {
-        try {
-          emailVerificationSent = Boolean(
-            await emailService.sendVerificationEmail(user.email, rawToken, entry.role, {
-              retries: 1,
-              timeoutMs: 6000
-            })
-          );
-        } catch (err) {
-          logger.error(`Failed to resend verification email to ${user.email}: ${err.message}`);
-        }
+  const matches = [];
+  for (const entry of targetRoles) {
+    const found = await entry.Model.findOne({ email }).select('_id email status emailVerified').lean();
+    if (found) matches.push({ user: found, role: entry.role });
+  }
+
+  if (matches.length > 1) {
+    throw new ApiError(400, 'Multiple accounts found for this email. Please specify your role.');
+  }
+
+  if (matches.length === 0 || matches[0].user.status !== 'Active') {
+    return formatResponse(
+      res,
+      200,
+      true,
+      'If an unverified account exists with that email, a verification link has been sent.',
+      { emailVerificationSent: false }
+    );
+  }
+
+  const { user, role: userRole } = matches[0];
+  if (user.emailVerified) {
+    throw new ApiError(409, 'This email is already verified. Please sign in.');
+  }
+
+  const now = new Date();
+  const previousDoc = await EmailVerificationToken.findOne({
+    user: user._id,
+    userModel: userRole
+  }).lean();
+
+  let resendCount = 1;
+  let resendWindowStart = now;
+
+  if (previousDoc) {
+    const lastSentMs = previousDoc.lastSentAt ? new Date(previousDoc.lastSentAt).getTime() : 0;
+    if (process.env.NODE_ENV !== 'test' && lastSentMs && now.getTime() - lastSentMs < RESEND_COOLDOWN_MS) {
+      const waitSeconds = Math.ceil((RESEND_COOLDOWN_MS - (now.getTime() - lastSentMs)) / 1000);
+      throw new ApiError(429, `Please wait ${waitSeconds} seconds before requesting another verification email.`);
+    }
+
+    const windowStartMs = previousDoc.resendWindowStart
+      ? new Date(previousDoc.resendWindowStart).getTime()
+      : 0;
+    if (windowStartMs && now.getTime() - windowStartMs < RESEND_WINDOW_MS) {
+      const nextCount = (previousDoc.resendCount || 0) + 1;
+      if (nextCount > MAX_RESENDS_PER_WINDOW) {
+        throw new ApiError(429, 'Too many verification email requests for this account. Please try again in an hour.');
       }
-      break;
+      resendCount = nextCount;
+      resendWindowStart = previousDoc.resendWindowStart;
     }
   }
 
-  return formatResponse(res, 200, true, genericMessage, { emailVerificationSent });
+  const rawToken = crypto.randomBytes(32).toString('hex');
+  const rawOtp = generateOtp();
+
+  await EmailVerificationToken.deleteMany({ user: user._id, userModel: userRole });
+  const newTokenDoc = await EmailVerificationToken.create({
+    token: hashToken(rawToken),
+    otpHash: hashOtp(rawOtp, user._id),
+    otpExpiresAt: new Date(now.getTime() + VERIFY_OTP_TTL_MS),
+    attempts: 0,
+    lastSentAt: now,
+    resendCount,
+    resendWindowStart,
+    user: user._id,
+    userModel: userRole,
+    expiresAt: new Date(now.getTime() + VERIFY_TOKEN_TTL_MS)
+  });
+
+  let emailVerificationSent = false;
+  if (process.env.NODE_ENV !== 'test') {
+    try {
+      const delivery = await emailService.sendVerificationEmail(
+        user.email,
+        rawToken,
+        userRole,
+        { otp: rawOtp, retries: 2, timeoutMs: 10000 }
+      );
+      emailVerificationSent = Boolean(delivery && delivery.sent);
+      if (!emailVerificationSent) {
+        throw new ApiError(502, 'Verification email could not be delivered.');
+      }
+    } catch (err) {
+      // Restore previous token (if any) without penalizing the user's cooldown
+      await EmailVerificationToken.findByIdAndDelete(newTokenDoc._id);
+      if (previousDoc) {
+        const restoreData = { ...previousDoc };
+        delete restoreData._id;
+        await EmailVerificationToken.create(restoreData).catch(() => {});
+      }
+      throw err;
+    }
+  }
+
+  return formatResponse(
+    res,
+    200,
+    true,
+    emailVerificationSent
+      ? 'Verification email sent! Please check your inbox and spam folder.'
+      : 'Verification token refreshed.',
+    { emailVerificationSent }
+  );
 });
 
 module.exports = {

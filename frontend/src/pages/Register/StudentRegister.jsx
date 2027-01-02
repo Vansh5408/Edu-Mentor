@@ -12,25 +12,69 @@ const StudentRegister = () => {
   const [errorMsg, setErrorMsg] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [success, setSuccess] = useState(false);
+  const [registeredEmail, setRegisteredEmail] = useState('');
+  const [otp, setOtp] = useState('');
+  const [verifyStatus, setVerifyStatus] = useState('');
+  const [verifyError, setVerifyError] = useState('');
+  const [verifying, setVerifying] = useState(false);
+  const [verified, setVerified] = useState(false);
+  const [resending, setResending] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
 
   const onSubmit = async (data) => {
     setIsLoading(true);
     setErrorMsg('');
+    const email = data.email.trim().toLowerCase();
     try {
       const payload = Object.fromEntries(
         Object.entries({
           fullName: data.fullName.trim(),
-          email: data.email.trim(),
+          email,
           password: data.password,
         }).filter(([, value]) => value !== '' && value !== undefined && value !== null)
       );
       await authService.registerStudent(payload);
+      setRegisteredEmail(email);
       setSuccess(true);
     } catch (err) {
       setErrorMsg(extractApiError(err, 'Registration failed. Please try again.'));
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const handleVerifyOtp = async (e) => {
+    e.preventDefault();
+    const code = otp.trim();
+    if (!/^\d{6}$/.test(code)) {
+      setVerifyError('Please enter the 6-digit verification code from your email.');
+      return;
+    }
+    setVerifying(true);
+    setVerifyError('');
+    setVerifyStatus('');
+    try {
+      const res = await authService.verifyEmailOtp(registeredEmail, code, 'Student');
+      setVerified(true);
+      setVerifyStatus(res?.message || 'Email verified successfully. You can now sign in.');
+    } catch (err) {
+      setVerifyError(extractApiError(err, 'Verification failed. Please check the code or request a new one.'));
+    } finally {
+      setVerifying(false);
+    }
+  };
+
+  const handleResend = async () => {
+    setResending(true);
+    setVerifyError('');
+    setVerifyStatus('');
+    try {
+      const res = await authService.resendVerification(registeredEmail, 'Student');
+      setVerifyStatus(res?.message || 'Verification email sent! Please check your inbox.');
+    } catch (err) {
+      setVerifyError(extractApiError(err, 'Could not resend verification email.'));
+    } finally {
+      setResending(false);
     }
   };
 
@@ -41,10 +85,53 @@ const StudentRegister = () => {
           <div className="w-16 h-16 mx-auto rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mb-5">
             <FiCheckCircle size={32} />
           </div>
-          <h2 className="text-2xl font-extrabold text-slate-900 mb-2">Account Created!</h2>
-          <p className="text-sm text-slate-600 mb-7 leading-relaxed">
-            Your student account is ready. Please check your email for verification if required, then sign in to start practicing.
+          <h2 className="text-2xl font-extrabold text-slate-900 mb-2">
+            {verified ? 'Email Verified!' : 'Verify Your Email'}
+          </h2>
+          <p className="text-sm text-slate-600 mb-5 leading-relaxed">
+            {verified
+              ? verifyStatus || 'Your student email is verified. You can now sign in to start practicing.'
+              : `We sent a verification link and 6-digit code to ${registeredEmail}. Verify your email to activate your login.`}
           </p>
+
+          {!verified && (
+            <form onSubmit={handleVerifyOtp} className="space-y-3 mb-5 text-left" noValidate>
+              <Input
+                label="6-Digit Verification Code (OTP)"
+                inputMode="numeric"
+                maxLength={6}
+                placeholder="Enter 6-digit code"
+                value={otp}
+                onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              />
+              {verifyError && (
+                <div role="alert" className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs font-medium text-red-700">
+                  {verifyError}
+                </div>
+              )}
+              {verifyStatus && (
+                <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs font-medium text-emerald-700">
+                  {verifyStatus}
+                </div>
+              )}
+              <Button
+                type="submit"
+                className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 font-bold"
+                isLoading={verifying}
+              >
+                Verify Email Code
+              </Button>
+              <button
+                type="button"
+                disabled={resending}
+                onClick={handleResend}
+                className="w-full text-xs font-semibold text-indigo-600 hover:text-indigo-700 disabled:opacity-50 py-1"
+              >
+                {resending ? 'Sending...' : 'Resend verification email'}
+              </button>
+            </form>
+          )}
+
           <Link
             to="/login"
             className="inline-flex w-full justify-center py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm transition-colors"

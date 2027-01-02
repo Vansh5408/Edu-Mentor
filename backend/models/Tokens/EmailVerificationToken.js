@@ -2,6 +2,12 @@ const mongoose = require('mongoose');
 
 const emailVerificationTokenSchema = new mongoose.Schema({
   token: { type: String, required: true, unique: true },
+  otpHash: { type: String, select: false },
+  otpExpiresAt: { type: Date },
+  attempts: { type: Number, default: 0, min: 0 },
+  lastSentAt: { type: Date, default: Date.now },
+  resendCount: { type: Number, default: 0, min: 0 },
+  resendWindowStart: { type: Date, default: Date.now },
   user: { type: mongoose.Schema.Types.ObjectId, required: true, refPath: 'userModel' },
   userModel: { type: String, required: true, enum: ['Student', 'Teacher', 'Admin', 'Parent'] },
   expiresAt: { type: Date, required: true }
